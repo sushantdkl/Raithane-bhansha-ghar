@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Raithane Daure Chulo">
+  <title>Raithane Daure Chulo</title>
+  <rect width="32" height="32" rx="6" fill="#171714"/>
+  <g fill="none" stroke="#B89A63" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"
+     transform="translate(4 4) scale(1)">
+    <path d="M2.9 20.4V11a7.1 7.1 0 0 1 14.2 0v9.4"/>
+    <path d="M1 20.4h18"/>
+    <path d="M7 20.4v-3a3 3 0 0 1 6 0v3"/>
+  </g>
+  <path d="M16 8.2c1.8 1.4 2.7 2.8 2.7 4.2a2.7 2.7 0 0 1-5.4 0c0-1.4.9-2.8 2.7-4.2Z" fill="#A54B32"/>
+</svg>

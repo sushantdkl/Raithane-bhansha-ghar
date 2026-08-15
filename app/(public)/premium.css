@@ -1,0 +1,669 @@
+/* ==========================================================================
+   Raithane Daure Chulo — public website visual layer
+   --------------------------------------------------------------------------
+   Scoped entirely under .dsp-site (the public route group wrapper), so none of
+   this can reach the POS, admin, cashier, waiter or kitchen interfaces.
+
+   Depth scale used throughout:
+     0 background   1 pattern   2 imagery   3 content   4 foreground   5 float
+   ========================================================================== */
+
+.dsp-site {
+  --rd-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --rd-clay: var(--dsp-brand);
+  --rd-gold: var(--dsp-accent);
+  --rd-olive: #6F7350;
+
+  --rd-shadow-sm: 0 6px 20px rgba(58, 42, 30, 0.10);
+  --rd-shadow-md: 0 18px 50px rgba(58, 42, 30, 0.14);
+  --rd-shadow-lg: 0 30px 70px rgba(58, 42, 30, 0.20);
+}
+
+/* --- Editorial type -------------------------------------------------------- */
+.rd-display {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.04;
+  /* Cormorant descenders need room; never tighten past this. */
+  padding-bottom: 0.06em;
+}
+
+.rd-hero-title { font-size: clamp(2.9rem, 6.4vw, 6.4rem); }
+.rd-section-title { font-size: clamp(2rem, 4vw, 3.6rem); }
+
+.rd-display em {
+  font-style: italic;
+  color: var(--rd-clay);
+  display: inline-block;
+  line-height: 1.12;
+  padding-bottom: 0.08em;
+}
+
+.rd-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--rd-clay);
+}
+
+.rd-eyebrow::before {
+  content: '';
+  width: 28px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.7;
+}
+
+/* Section number + label, the editorial spine of the page. */
+.rd-label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.85rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--dsp-muted);
+}
+
+.rd-label span:first-child {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--rd-clay);
+  opacity: 0.55;
+}
+
+/* Sections holding a bleeding decorative element must clip it, otherwise the
+   ghost word pushes the document a few pixels wider than the viewport. */
+.rd-clip { overflow: hidden; }
+
+/* Faint oversized word behind a section. */
+.rd-ghost {
+  position: absolute;
+  font-family: var(--font-display);
+  font-size: clamp(6rem, 18vw, 16rem);
+  font-weight: 600;
+  line-height: 0.8;
+  letter-spacing: -0.04em;
+  color: var(--dsp-ink);
+  opacity: 0.035;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+}
+
+/* --- Grain + Nepali lattice ------------------------------------------------ */
+.dsp-site::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0.30;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.4'/%3E%3C/svg%3E");
+}
+
+.rd-pattern {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.04;
+  background-image:
+    repeating-linear-gradient(45deg, var(--rd-clay) 0 1px, transparent 1px 20px),
+    repeating-linear-gradient(-45deg, var(--rd-clay) 0 1px, transparent 1px 20px);
+}
+
+.rd-dark .rd-pattern {
+  opacity: 0.06;
+  background-image:
+    repeating-linear-gradient(45deg, var(--rd-gold) 0 1px, transparent 1px 20px),
+    repeating-linear-gradient(-45deg, var(--rd-gold) 0 1px, transparent 1px 20px);
+}
+
+/* ==========================================================================
+   HERO ROUNDEL
+   Layers, back to front: glow, outer ring, dotted orbit, clay disc, dish,
+   steam, floating accents. Pointer position drives --mx/--my; each layer
+   multiplies it by a few pixels only.
+   ========================================================================== */
+
+.rd-stage {
+  position: relative;
+  aspect-ratio: 1;
+  width: 100%;
+  perspective: 1100px;
+  perspective-origin: 50% 45%;
+  --mx: 0;
+  --my: 0;
+}
+
+.rd-layer {
+  position: absolute;
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: transform 700ms var(--rd-ease);
+}
+
+/* Warm light behind everything. */
+.rd-glow {
+  inset: -12%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 42% 38%,
+              rgba(184, 154, 99, 0.30) 0%,
+              rgba(165, 75, 50, 0.12) 42%,
+              transparent 68%);
+  transform: translate3d(calc(var(--mx) * -4px), calc(var(--my) * -4px), -80px);
+}
+
+/* Thin brass ring, sitting just outside the clay disc. */
+.rd-ring {
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--rd-gold) 55%, transparent);
+  transform: translate3d(calc(var(--mx) * -8px), calc(var(--my) * -8px), -40px);
+}
+
+/* A second, fainter ring for depth between the orbit and the disc. */
+.rd-ring::after {
+  content: '';
+  position: absolute;
+  inset: 5%;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--rd-clay) 18%, transparent);
+}
+
+/* Dotted orbit, drawn with a conic mask so it reads as dashes not a line. */
+.rd-orbit {
+  inset: -5%;
+  border-radius: 50%;
+  border: 1px dashed color-mix(in srgb, var(--rd-clay) 28%, transparent);
+  transform: translate3d(calc(var(--mx) * -6px), calc(var(--my) * -6px), -55px);
+  animation: rd-spin 90s linear infinite;
+}
+
+/* Clay disc the dish sits on. Held well inside the rings so both stay visible
+   around the plate. */
+.rd-disc {
+  inset: 11%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 38% 32%, #F6EEDF 0%, #E9DDC7 45%, #D8C7A8 100%);
+  box-shadow: inset 0 -28px 60px rgba(120, 90, 60, 0.18);
+  transform: translate3d(calc(var(--mx) * -5px), calc(var(--my) * -5px), -25px);
+}
+
+/* The dish. Sits inside the rings but overhangs the clay disc by ~5%, so it
+   reads as resting on the disc rather than replacing it. */
+.rd-dish {
+  inset: 6%;
+  border-radius: 50%;
+  overflow: hidden;
+  transform: translate3d(calc(var(--mx) * 6px), calc(var(--my) * 6px), 30px);
+  box-shadow:
+    0 2px 6px rgba(58, 42, 30, 0.10),
+    0 30px 70px rgba(58, 42, 30, 0.28),
+    0 60px 90px -40px rgba(58, 42, 30, 0.30);
+}
+
+.rd-dish img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* Contact shadow on the ground, separate from the environmental one. */
+.rd-contact-shadow {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: -2%;
+  height: 8%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(58, 42, 30, 0.34), transparent 70%);
+  filter: blur(14px);
+  z-index: 0;
+}
+
+/* Floating circular accents. */
+.rd-accent {
+  position: absolute;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 5px solid var(--dsp-bg);
+  box-shadow: var(--rd-shadow-md);
+  will-change: transform;
+}
+
+.rd-accent img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.rd-accent--a {
+  width: 27%;
+  aspect-ratio: 1;
+  left: -7%;
+  bottom: 6%;
+  transform: translate3d(calc(var(--mx) * 14px), calc(var(--my) * 14px), 80px);
+  animation: rd-float-a 8s ease-in-out infinite;
+}
+
+.rd-accent--b {
+  width: 20%;
+  aspect-ratio: 1;
+  right: -3%;
+  top: 6%;
+  transform: translate3d(calc(var(--mx) * 11px), calc(var(--my) * 11px), 65px);
+  animation: rd-float-b 6.5s ease-in-out 0.8s infinite;
+}
+
+/* Steam. Three offset plumes drifting up behind the dish. */
+.rd-steam {
+  position: absolute;
+  left: 50%;
+  bottom: 56%;
+  width: 44%;
+  height: 46%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  filter: blur(17px);
+  opacity: 0.5;
+  z-index: 1;
+}
+
+.rd-steam span {
+  position: absolute;
+  bottom: 0;
+  width: 26%;
+  height: 100%;
+  border-radius: 50%;
+  background: linear-gradient(to top, rgba(255, 253, 248, 0.9), transparent 72%);
+  opacity: 0;
+}
+
+.rd-steam span:nth-child(1) { left: 8%;  animation: rd-steam 7s ease-in-out infinite; }
+.rd-steam span:nth-child(2) { left: 38%; animation: rd-steam 8.6s ease-in-out 1.5s infinite; }
+.rd-steam span:nth-child(3) { left: 66%; animation: rd-steam 7.8s ease-in-out 3s infinite; }
+
+/* ==========================================================================
+   MOTION
+   ========================================================================== */
+
+@keyframes rd-spin { to { transform: rotate(360deg); } }
+
+@keyframes rd-float-a {
+  0%, 100% { translate: 0 -7px; rotate: 1.5deg; }
+  50%      { translate: 0 7px;  rotate: -1deg; }
+}
+
+@keyframes rd-float-b {
+  0%, 100% { translate: 0 6px;  rotate: -1.5deg; }
+  50%      { translate: 0 -6px; rotate: 1deg; }
+}
+
+@keyframes rd-steam {
+  0%   { opacity: 0; transform: translateY(6%) scaleX(0.85); }
+  22%  { opacity: 0.75; }
+  70%  { opacity: 0.35; }
+  100% { opacity: 0; transform: translateY(-58%) scaleX(1.5); }
+}
+
+/* --- Entrance sequence ----------------------------------------------------- */
+[data-rd-enter] {
+  opacity: 0;
+  animation: rd-rise 760ms var(--rd-ease) forwards;
+  animation-delay: calc(var(--d, 0) * 1ms);
+}
+
+@keyframes rd-rise {
+  from { opacity: 0; transform: translate3d(0, 26px, 0); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* Headline lines rise out of an overflow mask. */
+.rd-line { display: block; overflow: hidden; padding-bottom: 0.04em; }
+
+.rd-line > span {
+  display: block;
+  transform: translateY(105%);
+  animation: rd-line-in 900ms var(--rd-ease) forwards;
+  animation-delay: calc(var(--d, 0) * 1ms);
+}
+
+@keyframes rd-line-in { to { transform: none; } }
+
+.rd-stage[data-rd-enter] { animation: rd-scale-in 1000ms var(--rd-ease) forwards; }
+
+@keyframes rd-scale-in {
+  from { opacity: 0; transform: scale(1.05); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* --- Scroll reveals -------------------------------------------------------- */
+[data-rd-reveal] {
+  opacity: 0;
+  transform: translate3d(0, 30px, 0);
+  transition: opacity 700ms var(--rd-ease), transform 700ms var(--rd-ease);
+  transition-delay: calc(var(--d, 0) * 1ms);
+}
+
+[data-rd-reveal].rd-in { opacity: 1; transform: none; }
+
+/* Cinematic image reveal: unmask while settling out of a slight over-scale. */
+[data-rd-image] { overflow: hidden; }
+
+[data-rd-image] img {
+  clip-path: inset(8% 8% 8% 8%);
+  transform: scale(1.07);
+  transition: clip-path 1000ms var(--rd-ease), transform 1200ms var(--rd-ease);
+}
+
+[data-rd-image].rd-in img { clip-path: inset(0 0 0 0); transform: none; }
+
+/* Thin rule that draws itself in. */
+[data-rd-rule] {
+  height: 1px;
+  background: currentColor;
+  opacity: 0.25;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 800ms var(--rd-ease);
+}
+
+[data-rd-rule].rd-in { transform: none; }
+
+/* ==========================================================================
+   COMPONENTS
+   ========================================================================== */
+
+/* --- Buttons --------------------------------------------------------------- */
+.rd-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  white-space: nowrap;
+  padding: 1rem 1.9rem;
+  min-height: 52px;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid transparent;
+  transition: transform 240ms var(--rd-ease), color 240ms ease, border-color 240ms ease;
+}
+
+.rd-btn svg { width: 17px; height: 17px; transition: transform 240ms var(--rd-ease); }
+.rd-btn:hover svg { transform: translateX(3px); }
+.rd-btn:hover { transform: translateY(-2px); }
+.rd-btn:active { transform: translateY(0); }
+
+/* Background slides in from the bottom rather than just changing colour. */
+.rd-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  transform: translateY(101%);
+  transition: transform 380ms var(--rd-ease);
+}
+
+.rd-btn:hover::before { transform: none; }
+
+.rd-btn--primary { background: var(--rd-clay); color: #fff; box-shadow: var(--rd-shadow-sm); }
+.rd-btn--primary::before { background: var(--dsp-brand-dark); }
+
+.rd-btn--ghost { color: var(--dsp-ink); border-color: color-mix(in srgb, var(--dsp-ink) 18%, transparent); }
+.rd-btn--ghost::before { background: var(--dsp-ink); }
+.rd-btn--ghost:hover { color: var(--dsp-bg); border-color: var(--dsp-ink); }
+
+.rd-dark .rd-btn--ghost { color: #F4F0E6; border-color: rgba(244, 240, 230, 0.34); }
+.rd-dark .rd-btn--ghost::before { background: #F4F0E6; }
+.rd-dark .rd-btn--ghost:hover { color: #171714; }
+
+/* --- Underlined text link -------------------------------------------------- */
+.rd-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 600;
+  color: var(--rd-clay);
+  padding-bottom: 3px;
+}
+
+.rd-link::after {
+  content: '';
+  position: absolute;
+  left: 0; bottom: 0;
+  width: 100%; height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: right;
+  transition: transform 400ms var(--rd-ease);
+}
+
+/* Comfortable hit area without changing where the text sits. */
+.rd-link { min-height: 34px; }
+
+.rd-link:hover::after, .rd-link:focus-visible::after { transform: none; transform-origin: left; }
+.rd-link svg { transition: transform 240ms var(--rd-ease); }
+.rd-link:hover svg { transform: translateX(3px); }
+
+/* --- Serve list: hovering a row moves the floating preview ------------------ */
+.rd-serve-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(1rem, 3vw, 2.5rem);
+  padding: clamp(1.35rem, 2.4vw, 2.1rem) 0;
+  border-top: 1px solid var(--dsp-border);
+  transition: padding-left 420ms var(--rd-ease);
+}
+
+.rd-serve-row:last-child { border-bottom: 1px solid var(--dsp-border); }
+.rd-serve-row:hover { padding-left: clamp(0.5rem, 1.6vw, 1.5rem); }
+
+.rd-serve-num {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  color: var(--rd-clay);
+  opacity: 0.6;
+}
+
+.rd-serve-name {
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 3.4vw, 2.9rem);
+  font-weight: 500;
+  line-height: 1.1;
+  transition: color 300ms ease;
+}
+
+.rd-serve-row:hover .rd-serve-name { color: var(--rd-clay); }
+
+.rd-serve-thumb {
+  display: none;
+  width: 74px;
+  aspect-ratio: 4 / 3;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: var(--rd-shadow-sm);
+}
+
+.rd-serve-thumb img { width: 100%; height: 100%; object-fit: cover; }
+
+/* The pointer-following preview, desktop only. */
+.rd-serve-float {
+  position: absolute;
+  top: 0; left: 0;
+  width: 280px;
+  aspect-ratio: 4 / 5;
+  border-radius: 8px;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 5;
+  box-shadow: var(--rd-shadow-lg);
+  transition: opacity 380ms var(--rd-ease);
+  will-change: transform;
+}
+
+.rd-serve-float img { width: 100%; height: 100%; object-fit: cover; }
+.rd-serve-float.rd-on { opacity: 1; }
+
+/* --- Menu cards ------------------------------------------------------------ */
+.rd-card { perspective: 900px; }
+
+.rd-card-inner {
+  transition: transform 420ms var(--rd-ease), box-shadow 420ms var(--rd-ease);
+  transform-style: preserve-3d;
+}
+
+.rd-card:hover .rd-card-inner {
+  transform: translateY(-4px) rotateX(1.4deg) rotateY(-1.8deg);
+}
+
+.rd-card-media { overflow: hidden; border-radius: 8px; }
+
+.rd-card-media img {
+  width: 100%; height: 100%;
+  object-fit: cover;
+  transition: transform 800ms var(--rd-ease);
+}
+
+.rd-card:hover .rd-card-media img { transform: scale(1.05); }
+
+/* --- Marquee --------------------------------------------------------------- */
+.rd-marquee {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent);
+}
+
+.rd-marquee-track {
+  display: flex;
+  width: max-content;
+  gap: 3.5rem;
+  animation: rd-marquee 46s linear infinite;
+}
+
+.rd-marquee:hover .rd-marquee-track { animation-play-state: paused; }
+
+.rd-marquee-item {
+  display: flex;
+  align-items: center;
+  gap: 3.5rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.1rem, 1.8vw, 1.7rem);
+  font-style: italic;
+  white-space: nowrap;
+  color: var(--dsp-muted);
+}
+
+.rd-marquee-item::after {
+  content: '';
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: var(--rd-gold);
+  flex: none;
+}
+
+@keyframes rd-marquee { to { transform: translate3d(-50%, 0, 0); } }
+
+/* --- Gallery --------------------------------------------------------------- */
+.rd-gallery-item {
+  position: relative;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 8px;
+  cursor: zoom-in;
+  background: var(--dsp-border);
+}
+
+.rd-gallery-item img {
+  width: 100%; height: 100%;
+  object-fit: cover;
+  transition: transform 700ms var(--rd-ease);
+}
+
+.rd-gallery-item:hover img { transform: scale(1.05); }
+
+.rd-gallery-item::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(23, 23, 20, 0.55), transparent 55%);
+  opacity: 0;
+  transition: opacity 420ms var(--rd-ease);
+}
+
+.rd-gallery-item:hover::after { opacity: 1; }
+
+/* ==========================================================================
+   REDUCED MOTION
+   Everything collapses to its finished state. Nothing loops, drifts or tilts.
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .dsp-site *,
+  .dsp-site *::before,
+  .dsp-site *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+
+  .dsp-site [data-rd-enter],
+  .dsp-site [data-rd-reveal],
+  .dsp-site .rd-line > span {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+  }
+
+  .dsp-site [data-rd-image] img { clip-path: none !important; transform: none !important; }
+  .dsp-site [data-rd-rule] { transform: none !important; }
+  .dsp-site .rd-layer { transform: none !important; }
+  .dsp-site .rd-steam, .dsp-site .rd-orbit { display: none; }
+  .dsp-site .rd-accent { animation: none !important; }
+  .dsp-site .rd-marquee-track { animation: none !important; }
+  .dsp-site .rd-serve-float { display: none !important; }
+  .dsp-site .rd-btn:hover, .dsp-site .rd-card:hover .rd-card-inner { transform: none !important; }
+}
+
+/* ==========================================================================
+   RESPONSIVE
+   ========================================================================== */
+
+@media (min-width: 1024px) {
+  .rd-serve-thumb { display: none; }
+}
+
+@media (max-width: 1023px) {
+  /* No hover on touch: every row shows its own thumbnail instead. */
+  .rd-serve-thumb { display: block; }
+  .rd-serve-float { display: none; }
+}
+
+@media (max-width: 900px) {
+  .rd-stage {
+    width: min(86vw, 460px);
+    margin-inline: auto;
+  }
+  /* Depth is pointer-driven, and there is no pointer here. */
+  .rd-layer { transform: none !important; }
+  .rd-accent--a { transform: none; }
+  .rd-accent--b { transform: none; }
+}
+
+@media (max-width: 620px) {
+  .rd-stage { width: min(88vw, 380px); }
+  .rd-accent--b { display: none; }
+  .rd-ghost { display: none; }
+}

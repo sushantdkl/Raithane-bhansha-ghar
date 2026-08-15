@@ -1,0 +1,78 @@
+import { Geist, Geist_Mono } from 'next/font/google'
+import './globals.css'
+import { AuthProvider } from '@/lib/auth-context'
+import { ToastProvider } from '@/components/ui/toast'
+import { ConfirmProvider } from '@/components/ui/confirm'
+
+const _geist = Geist({ subsets: ["latin"] });
+const _geistMono = Geist_Mono({ subsets: ["latin"] });
+
+const SITE_DESCRIPTION =
+  'Raithane Daure Chulo — comforting Nepali flavours, freshly prepared food and the warmth of a traditional daure chulo in Birendranagar-08, Surkhet. Call +977 9858038225.'
+
+// Bump `v` whenever the favicon assets change to bust browser/CDN caches.
+const ICON_VERSION = '2083b'
+
+export const metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://raithanedaurechulo.com.np'),
+  title: {
+    default: 'Raithane Daure Chulo | Nepali Restaurant in Surkhet',
+    template: '%s | Raithane Daure Chulo',
+  },
+  description: SITE_DESCRIPTION,
+  applicationName: 'Raithane Daure Chulo',
+  manifest: `/site.webmanifest?v=${ICON_VERSION}`,
+  icons: {
+    icon: [
+      { url: `/favicon.ico?v=${ICON_VERSION}`, sizes: 'any' },
+      { url: `/icon-light-32x32.png?v=${ICON_VERSION}`, type: 'image/png', sizes: '32x32' },
+    ],
+    apple: [{ url: `/apple-icon.png?v=${ICON_VERSION}`, sizes: '180x180' }],
+    shortcut: [{ url: `/favicon.ico?v=${ICON_VERSION}` }],
+  },
+  openGraph: {
+    type: 'website',
+    siteName: 'Raithane Daure Chulo',
+    title: 'Raithane Daure Chulo | Nepali Restaurant in Surkhet',
+    description: SITE_DESCRIPTION,
+    images: [{ url: '/icon-512.png', alt: 'Raithane Daure Chulo' }],
+  },
+  twitter: {
+    card: 'summary',
+    title: 'Raithane Daure Chulo | Surkhet',
+    description: SITE_DESCRIPTION,
+    images: ['/icon-512.png'],
+  },
+}
+
+export const viewport = {
+  themeColor: '#A54B32',
+}
+
+export default function RootLayout({ children }) {
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{
+          __html: `
+            (function() {
+              const theme = localStorage.getItem('theme') || 'light';
+              if (theme === 'dark') {
+                document.documentElement.classList.add('dark');
+              }
+            })();
+          `
+        }} />
+      </head>
+      <body className={`font-sans antialiased`}>
+        <AuthProvider>
+          <ToastProvider>
+            <ConfirmProvider>
+              {children}
+            </ConfirmProvider>
+          </ToastProvider>
+        </AuthProvider>
+      </body>
+    </html>
+  )
+}

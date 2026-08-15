@@ -1,7 +1,0 @@
-# Raithane Daure Chulo
-# Replace the domain below once the site is live on its final address.
-
-User-agent: *
-Allow: /
-
-Sitemap: https://www.raithanedaurechulo.com/sitemap.xml

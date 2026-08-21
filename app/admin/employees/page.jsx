@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import AdminLayout from '@/components/admin/admin-layout';
 import {
-  Plus, Edit, Trash2, Key, Search, Users, UserX, UserCheck, Shield, Wallet,
+  Plus, Edit, Key, Search, Users, UserX, UserCheck, Shield, Wallet,
 } from 'lucide-react';
 import PayrollDrawer from '@/components/employees/payroll-drawer';
 import { useToast } from '@/components/ui/toast';
@@ -30,6 +30,7 @@ export default function EmployeesPage() {
   const [formErrors, setFormErrors] = useState({});
   const [confirmAction, setConfirmAction] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const [hrmOptions, setHrmOptions] = useState({ departments: [], designations: [] });
 
   const [formData, setFormData] = useState({
     username: '',
@@ -42,6 +43,8 @@ export default function EmployeesPage() {
     salary: '',
     position: '',
     hire_date: '',
+    department_id: '',
+    designation_id: '',
   });
   const [payrollFor, setPayrollFor] = useState(null);
 
@@ -53,7 +56,18 @@ export default function EmployeesPage() {
 
   useEffect(() => {
     fetchEmployees();
+    fetchHrmOptions();
   }, []);
+
+  const fetchHrmOptions = async () => {
+    try {
+      const token = localStorage.getItem('pos_token');
+      const response = await fetch('/api/admin/hrm/options', { headers: { Authorization: `Bearer ${token}` } });
+      if (response.ok) setHrmOptions(await response.json());
+    } catch (error) {
+      console.error('Error loading HRM options:', error);
+    }
+  };
 
   const fetchEmployees = async () => {
     try {
@@ -127,9 +141,11 @@ export default function EmployeesPage() {
           salary: '',
           position: '',
           hire_date: '',
+          department_id: '',
+          designation_id: '',
         });
         addToast(friendlyMessage('save_success', {
-          description: editingEmployee ? 'Employee details were updated.' : 'New employee was added.',
+          description: editingEmployee ? 'Staff details were updated.' : 'New staff member was added.',
         }));
       } else {
         const data = await response.json();
@@ -198,25 +214,10 @@ export default function EmployeesPage() {
       salary: employee.salary ?? '',
       position: employee.position || '',
       hire_date: employee.hire_date ? String(employee.hire_date).slice(0, 10) : '',
+      department_id: employee.department_id || '',
+      designation_id: employee.designation_id || '',
     });
     setShowForm(true);
-  };
-
-  const askDelete = (employee) => {
-    if (employee.is_primary_admin) {
-      addToast(friendlyMessage('validation', {
-        description: 'The main admin account is protected and cannot be deleted.',
-      }));
-      return;
-    }
-    setConfirmAction({
-      type: 'delete',
-      employee,
-      title: 'Delete employee?',
-      description: `Are you sure you want to permanently delete ${employee.full_name} (@${employee.username})? This cannot be undone. Their login access will be removed immediately.`,
-      confirmLabel: 'Yes, delete permanently',
-      tone: 'danger',
-    });
   };
 
   const askToggleActive = (employee) => {
@@ -246,53 +247,40 @@ export default function EmployeesPage() {
     try {
       const token = localStorage.getItem('pos_token');
 
-      if (type === 'delete') {
-        const response = await fetch(`/api/admin/employees/${employee.id}`, {
-          method: 'DELETE',
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const data = await response.json().catch(() => ({}));
-        if (response.ok) {
-          fetchEmployees();
-          addToast(friendlyMessage('delete_success', {
-            description: `${employee.full_name} was permanently removed.`,
-          }));
-          setConfirmAction(null);
-        } else {
-          addToast(friendlyFromError(data, 'delete_failed'));
-        }
+      const response = await fetch(`/api/admin/employees/${employee.id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ action: type }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (response.ok) {
+        fetchEmployees();
+        addToast(friendlyMessage('save_success', {
+          description: type === 'activate'
+            ? `${employee.full_name} is now active.`
+            : `${employee.full_name} was deactivated.`,
+        }));
+        setConfirmAction(null);
       } else {
-        const response = await fetch(`/api/admin/employees/${employee.id}`, {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ action: type }),
-        });
-        const data = await response.json().catch(() => ({}));
-        if (response.ok) {
-          fetchEmployees();
-          addToast(friendlyMessage('save_success', {
-            description: type === 'activate'
-              ? `${employee.full_name} is now active.`
-              : `${employee.full_name} was deactivated.`,
-          }));
-          setConfirmAction(null);
-        } else {
-          addToast(friendlyFromError(data, 'save_failed'));
-        }
+        addToast(friendlyFromError(data, 'save_failed'));
       }
     } catch (error) {
-      addToast(friendlyFromError(error, type === 'delete' ? 'delete_failed' : 'save_failed'));
+      addToast(friendlyFromError(error, 'save_failed'));
     } finally {
       setActionLoading(false);
     }
   };
 
   const filteredEmployees = employees.filter((e) =>
-    e.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    e.username.toLowerCase().includes(searchTerm.toLowerCase())
+    `${e.full_name || ''} ${e.username || ''} ${e.department_name || ''} ${e.designation_name || ''}`
+      .toLowerCase().includes(searchTerm.toLowerCase())
+  );
+  const availableDesignations = hrmOptions.designations.filter((designation) =>
+    (Number(designation.is_active) === 1 || Number(designation.id) === Number(formData.designation_id))
+      && Number(designation.department_id) === Number(formData.department_id)
   );
 
   const roleColors = {
@@ -350,22 +338,13 @@ export default function EmployeesPage() {
       >
         {employee.is_active ? <UserX className="w-4 h-4" /> : <UserCheck className="w-4 h-4" />}
       </button>
-      {employee.is_primary_admin ? (
+      {employee.is_primary_admin && (
         <span
           className="p-2 text-purple-600"
           title="Main admin is protected"
         >
           <Shield className="w-4 h-4" />
         </span>
-      ) : (
-        <button
-          type="button"
-          onClick={() => askDelete(employee)}
-          className="p-2 text-red-600 hover:bg-red-50 rounded-lg"
-          title="Delete permanently"
-        >
-          <Trash2 className="w-4 h-4" />
-        </button>
       )}
     </>
   );
@@ -376,8 +355,8 @@ export default function EmployeesPage() {
         <div className="max-w-7xl mx-auto">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 sm:mb-8">
             <div>
-              <h1 className="text-3xl font-bold text-gray-800">Employee Management</h1>
-              <p className="text-gray-700 mt-1">Manage staff members and access</p>
+              <h1 className="text-3xl font-bold text-gray-800">Staff</h1>
+              <p className="text-gray-700 mt-1">Manage staff profiles, HR assignments, login access, and payroll details.</p>
             </div>
             <button
               type="button"
@@ -392,12 +371,17 @@ export default function EmployeesPage() {
                   email: '',
                   phone: '',
                   is_active: true,
+                  salary: '',
+                  position: '',
+                  hire_date: '',
+                  department_id: '',
+                  designation_id: '',
                 });
               }}
               className="flex items-center space-x-2 px-6 py-3 bg-gray-900 text-white rounded-lg hover:bg-gray-800"
             >
               <Plus className="w-5 h-5" />
-              <span>Add Employee</span>
+              <span>Add Staff</span>
             </button>
           </div>
 
@@ -406,7 +390,7 @@ export default function EmployeesPage() {
               <Search className="absolute left-3 top-3 text-gray-700 w-5 h-5" />
               <input
                 type="text"
-                placeholder="Search employees..."
+                placeholder="Search staff, departments, or designations…"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-gray-400 focus:border-transparent text-gray-900"
@@ -419,7 +403,7 @@ export default function EmployeesPage() {
               <div className="bg-white rounded-2xl max-w-4xl w-full max-h-[92vh] overflow-y-auto">
                 <div className="p-6 border-b border-gray-200">
                   <h2 className="text-2xl font-bold text-gray-800">
-                    {editingEmployee ? 'Edit Employee' : 'Add New Employee'}
+                    {editingEmployee ? 'Edit Staff Member' : 'Add Staff Member'}
                   </h2>
                 </div>
 
@@ -512,15 +496,41 @@ export default function EmployeesPage() {
 
                   <div className="rounded-xl border border-gray-200 p-4">
                     <p className="mb-3 text-sm font-semibold text-gray-900">Employment &amp; payroll</p>
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                       <div>
-                        <label className="block text-sm font-medium text-gray-900 mb-2">Job title</label>
+                        <label className="block text-sm font-medium text-gray-900 mb-2">Department</label>
+                        <select
+                          value={formData.department_id}
+                          onChange={(e) => setFormData({ ...formData, department_id: e.target.value, designation_id: '' })}
+                          className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-gray-400 text-gray-900"
+                        >
+                          <option value="">Unassigned</option>
+                          {hrmOptions.departments.filter((department) => Number(department.is_active) === 1 || Number(department.id) === Number(formData.department_id)).map((department) => (
+                            <option key={department.id} value={department.id}>{department.name}{Number(department.is_active) === 1 ? '' : ' (inactive)'}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-900 mb-2">Designation</label>
+                        <select
+                          value={formData.designation_id}
+                          onChange={(e) => setFormData({ ...formData, designation_id: e.target.value })}
+                          className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-gray-400 text-gray-900"
+                        >
+                          <option value="">Unassigned</option>
+                          {availableDesignations.map((designation) => (
+                            <option key={designation.id} value={designation.id}>{designation.name}{Number(designation.is_active) === 1 ? '' : ' (inactive)'}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-900 mb-2">Position note</label>
                         <input
                           type="text"
                           value={formData.position}
                           onChange={(e) => setFormData({ ...formData, position: e.target.value })}
                           className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-gray-400 text-gray-900"
-                          placeholder="e.g. Head Waiter"
+                          placeholder="Optional legacy/custom title"
                         />
                       </div>
                       <div>
@@ -565,7 +575,7 @@ export default function EmployeesPage() {
                       type="submit"
                       className="flex-1 px-6 py-3 bg-gray-900 text-white rounded-lg hover:bg-gray-800"
                     >
-                      {editingEmployee ? 'Update' : 'Create'} Employee
+                      {editingEmployee ? 'Update' : 'Create'} Staff Member
                     </button>
                     <button
                       type="button"
@@ -702,7 +712,7 @@ export default function EmployeesPage() {
                           <Shield className="w-3.5 h-3.5 text-purple-600 flex-shrink-0" title="Main admin" />
                         )}
                       </h3>
-                      <p className="text-xs text-gray-500">@{employee.username}</p>
+                      <p className="text-xs text-gray-500">@{employee.username}{employee.department_name ? ` · ${employee.department_name}` : ''}{employee.designation_name ? ` · ${employee.designation_name}` : ''}</p>
                     </div>
                     <span className={`px-2.5 py-1 rounded-full text-xs font-bold flex-shrink-0 ${
                       employee.is_active
@@ -752,35 +762,28 @@ export default function EmployeesPage() {
                     >
                       {employee.is_active ? 'Deactivate' : 'Activate'}
                     </button>
-                    {employee.is_primary_admin ? (
+                    {employee.is_primary_admin && (
                       <div className="py-2 text-center text-purple-700 bg-purple-50 rounded-lg text-sm font-semibold">
                         Protected
                       </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => askDelete(employee)}
-                        className="py-2 text-red-600 bg-red-50 rounded-lg text-sm font-semibold"
-                      >
-                        Delete
-                      </button>
                     )}
                   </div>
                 </div>
               ))
             ) : (
-              <div className="bg-white rounded-xl p-10 text-center text-gray-500">No employees found</div>
+              <div className="bg-white rounded-xl p-10 text-center text-gray-500">No staff found</div>
             )}
           </div>
 
           <div className="hidden md:block bg-white rounded-lg border border-gray-200 overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px]">
+              <table className="w-full min-w-[880px]">
                 <thead className="bg-gray-50 border-b border-gray-200">
                   <tr>
-                    <th className="px-6 py-4 text-left text-sm font-semibold text-gray-700">Employee</th>
+                    <th className="px-6 py-4 text-left text-sm font-semibold text-gray-700">Staff member</th>
                     <th className="px-6 py-4 text-left text-sm font-semibold text-gray-700">Username</th>
                     <th className="px-6 py-4 text-left text-sm font-semibold text-gray-700">Role</th>
+                    <th className="px-6 py-4 text-left text-sm font-semibold text-gray-700">Department / Designation</th>
                     <th className="px-6 py-4 text-left text-sm font-semibold text-gray-700">Contact</th>
                     <th className="px-6 py-4 text-left text-sm font-semibold text-gray-700">Status</th>
                     <th className="px-6 py-4 text-right text-sm font-semibold text-gray-700">Actions</th>
@@ -805,6 +808,10 @@ export default function EmployeesPage() {
                         <span className={`px-3 py-1 rounded-full text-xs font-medium ${roleColors[employee.role]}`}>
                           {employee.role.charAt(0).toUpperCase() + employee.role.slice(1)}
                         </span>
+                      </td>
+                      <td className="px-6 py-4 text-sm text-gray-700">
+                        <div>{employee.department_name || 'Unassigned'}</div>
+                        <div className="text-xs text-gray-500">{employee.designation_name || employee.position || 'No designation'}</div>
                       </td>
                       <td className="px-6 py-4 text-sm text-gray-700">
                         {employee.email && <div>{employee.email}</div>}
@@ -833,7 +840,7 @@ export default function EmployeesPage() {
             {filteredEmployees.length === 0 && !loading && (
               <div className="text-center py-12">
                 <Users className="w-12 h-12 text-gray-600 mx-auto mb-4" />
-                <p className="text-gray-800">No employees found</p>
+                <p className="text-gray-800">No staff found</p>
               </div>
             )}
           </div>

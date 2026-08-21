@@ -7,6 +7,7 @@ import { formatMenuPrice } from '@/lib/menu-format';
 import { RESTAURANT } from '@/lib/restaurant-info';
 import { buildWhatsAppOrderMessage, buildWhatsAppOrderUrl } from '@/lib/whatsapp-order';
 import { compactOrderNumber } from '@/lib/document-display.js';
+import { deliveryMinimumStatus } from '@/lib/public-order-policy.js';
 
 const CART_KEY = 'dsp_cart_v1';
 const lineKey = (item, variant) => `${item.id}${variant ? `:${variant.name}` : ''}`;
@@ -51,7 +52,7 @@ function MenuCard({ item, onAdd }) {
 
 function Grid({ items, onAdd }) {
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+    <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
       {items.map((it) => <MenuCard key={it.id} item={it} onAdd={onAdd} />)}
     </div>
   );
@@ -80,6 +81,8 @@ export default function MenuBrowser({ categories, whatsappNumber, deliveryPricin
   const phoneRef = useRef(null);
   const locationRef = useRef(null);
   const deliveryRangeRef = useRef(null);
+  const cartDialogRef = useRef(null);
+  const cartTriggerRef = useRef(null);
 
   // Persist cart across navigation.
   useEffect(() => {
@@ -91,6 +94,44 @@ export default function MenuBrowser({ categories, whatsappNumber, deliveryPricin
   useEffect(() => {
     try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch { /* ignore */ }
   }, [cart]);
+
+  useEffect(() => {
+    if (!cartOpen) return undefined;
+    const dialog = cartDialogRef.current;
+    const fallbackTrigger = cartTriggerRef.current;
+    const previousOverflow = document.body.style.overflow;
+    const previousFocus = document.activeElement;
+    const focusableSelector = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled])';
+    document.body.style.overflow = 'hidden';
+    const focusFrame = window.requestAnimationFrame(() => dialog?.querySelector(focusableSelector)?.focus());
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setCartOpen(false);
+        return;
+      }
+      if (event.key !== 'Tab' || !dialog) return;
+      const focusable = [...dialog.querySelectorAll(focusableSelector)];
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      document.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+      if (previousFocus instanceof HTMLElement) previousFocus.focus();
+      else fallbackTrigger?.focus();
+    };
+  }, [cartOpen]);
 
   const addItem = (item, variant) => {
     const key = lineKey(item, variant);
@@ -113,10 +154,12 @@ export default function MenuBrowser({ categories, whatsappNumber, deliveryPricin
     if (orderType === 'delivery' && !location.trim()) errors.location = 'Please enter a delivery location.';
     if (orderType === 'delivery' && deliveryPricing.enabled && deliveryPricing.mode === 'distance_bands' && !deliveryBandId) errors.deliveryRange = 'Please choose your delivery distance range.';
     if (orderType === 'delivery' && deliveryPricing.enabled && deliveryPricing.mode === 'per_km' && !(Number(deliveryDistanceKm) > 0)) errors.deliveryDistance = 'Please enter the delivery distance.';
+    const minimum = deliveryMinimumStatus(orderType, cart.reduce((sum, line) => sum + line.qty * line.price, 0));
+    if (!minimum.meetsMinimum) errors.minimum = `Delivery orders require at least ${formatMenuPrice(minimum.minimum)} in food items. Please add ${formatMenuPrice(minimum.shortfall)} more.`;
     setFieldErrors(errors);
     const first = errors.name ? nameRef : errors.phone ? phoneRef : errors.location ? locationRef : (errors.deliveryRange || errors.deliveryDistance) ? deliveryRangeRef : null;
     first?.current?.focus();
-    if (first) setOrderErr(Object.values(errors)[0]);
+    if (Object.keys(errors).length) setOrderErr(Object.values(errors)[0]);
     return Object.keys(errors).length === 0;
   };
 
@@ -187,6 +230,7 @@ export default function MenuBrowser({ categories, whatsappNumber, deliveryPricin
       : deliveryPricing.mode === 'distance_bands' ? Number(selectedBand?.fee || 0)
         : Math.max(Number(deliveryPricing.minimumFee || 0), Number(deliveryDistanceKm || 0) * Number(deliveryPricing.perKmRate || 0));
   const payableTotal = cartTotal + deliveryFee;
+  const deliveryMinimum = deliveryMinimumStatus(orderType, cartTotal);
 
   const q = query.trim().toLowerCase();
   const searching = q.length > 0;
@@ -194,6 +238,7 @@ export default function MenuBrowser({ categories, whatsappNumber, deliveryPricin
     () => (searching ? categories.flatMap((c) => c.items.filter((it) => it.name.toLowerCase().includes(q))) : []),
     [categories, q, searching]
   );
+  const totalItems = useMemo(() => categories.reduce((n, c) => n + c.items.length, 0), [categories]);
   const visibleCategories = useMemo(() => {
     if (searching) return [];
     if (activeCat === 'all') return categories;
@@ -201,9 +246,9 @@ export default function MenuBrowser({ categories, whatsappNumber, deliveryPricin
   }, [categories, activeCat, searching]);
 
   return (
-    <div>
+    <div className="rd-menu-browser">
       {/* Sticky control bar */}
-      <div className="sticky top-16 z-30 border-b backdrop-blur" style={{ background: 'color-mix(in srgb, var(--dsp-bg) 92%, transparent)', borderColor: 'var(--dsp-border)' }}>
+      <div className="rd-menu-controls sticky z-30 border-b backdrop-blur" style={{ background: 'color-mix(in srgb, var(--dsp-bg) 92%, transparent)', borderColor: 'var(--dsp-border)' }}>
         <div className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-10 py-3 space-y-3">
           <div className="relative max-w-md">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" style={{ color: 'var(--dsp-muted)' }} />
@@ -216,9 +261,11 @@ export default function MenuBrowser({ categories, whatsappNumber, deliveryPricin
             )}
           </div>
           {!searching && (
-            <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Menu categories">
-              <Chip label="All" active={activeCat === 'all'} onClick={() => setActiveCat('all')} />
-              {categories.map((c) => <Chip key={c.id} label={c.title} active={activeCat === c.id} onClick={() => setActiveCat(c.id)} />)}
+            <div className="rd-menu-categories flex gap-2" role="group" aria-label="Menu categories">
+              <Chip label={`All (${totalItems})`} active={activeCat === 'all'} onClick={() => setActiveCat('all')} />
+              {categories.map((c) => (
+                <Chip key={c.id} label={`${c.title} (${c.items.length})`} active={activeCat === c.id} onClick={() => setActiveCat(c.id)} />
+              ))}
             </div>
           )}
         </div>
@@ -249,8 +296,8 @@ export default function MenuBrowser({ categories, whatsappNumber, deliveryPricin
 
       {/* Floating cart button */}
       {cartCount > 0 && (
-        <button type="button" onClick={() => setCartOpen(true)} aria-label="View cart"
-                className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full py-3 pl-4 pr-5 text-white shadow-lg dsp-focus" style={{ background: 'var(--dsp-brand)' }}>
+        <button ref={cartTriggerRef} type="button" onClick={() => setCartOpen(true)} aria-label="View cart"
+                className="rd-cart-trigger fixed z-40 inline-flex min-h-12 items-center gap-2 rounded-full py-3 pl-4 pr-5 text-white shadow-lg dsp-focus" style={{ background: 'var(--dsp-brand)' }}>
           <ShoppingBag className="h-5 w-5" />
           <span className="font-bold tabular-nums">{formatMenuPrice(cartTotal)}</span>
           <span className="ml-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-white px-1 text-xs font-bold" style={{ color: 'var(--dsp-brand)' }}>{cartCount}</span>
@@ -261,10 +308,10 @@ export default function MenuBrowser({ categories, whatsappNumber, deliveryPricin
       {cartOpen && (
         <div className="fixed inset-0 z-50 flex justify-end">
           <button type="button" aria-label="Close cart" className="absolute inset-0 bg-black/40" onClick={() => setCartOpen(false)} />
-          <div className="dsp-menu-enter relative flex h-full w-full max-w-md flex-col shadow-2xl" style={{ background: 'var(--dsp-surface)' }}>
+          <div ref={cartDialogRef} role="dialog" aria-modal="true" aria-labelledby="cart-dialog-title" className="rd-cart-sheet dsp-menu-enter relative flex w-full max-w-md flex-col shadow-2xl" style={{ background: 'var(--dsp-surface)' }}>
             <div className="flex items-center justify-between border-b px-4 py-4" style={{ borderColor: 'var(--dsp-border)' }}>
-              <h2 className="dsp-display text-lg font-bold" style={{ color: 'var(--dsp-ink)' }}>Your order</h2>
-              <button type="button" onClick={() => setCartOpen(false)} aria-label="Close" className="rounded-lg p-1.5 dsp-focus" style={{ color: 'var(--dsp-muted)' }}><X className="h-5 w-5" /></button>
+              <h2 id="cart-dialog-title" className="dsp-display text-lg font-bold" style={{ color: 'var(--dsp-ink)' }}>Your order</h2>
+              <button type="button" onClick={() => setCartOpen(false)} aria-label="Close" className="flex h-11 w-11 items-center justify-center rounded-lg dsp-focus" style={{ color: 'var(--dsp-muted)' }}><X className="h-5 w-5" /></button>
             </div>
 
             {placed ? (
@@ -294,12 +341,12 @@ export default function MenuBrowser({ categories, whatsappNumber, deliveryPricin
                             <p className="text-xs tabular-nums" style={{ color: 'var(--dsp-muted)' }}>{formatMenuPrice(l.price)} each</p>
                           </div>
                           <div className="flex items-center gap-1.5">
-                            <button type="button" onClick={() => changeQty(l.key, -1)} aria-label="Decrease" className="flex h-7 w-7 items-center justify-center rounded-lg border dsp-focus" style={{ borderColor: 'var(--dsp-border)' }}><Minus className="h-3.5 w-3.5" /></button>
+                            <button type="button" onClick={() => changeQty(l.key, -1)} aria-label="Decrease" className="flex h-11 w-11 items-center justify-center rounded-lg border dsp-focus" style={{ borderColor: 'var(--dsp-border)' }}><Minus className="h-4 w-4" /></button>
                             <span className="w-6 text-center text-sm font-bold tabular-nums">{l.qty}</span>
-                            <button type="button" onClick={() => changeQty(l.key, 1)} aria-label="Increase" className="flex h-7 w-7 items-center justify-center rounded-lg border dsp-focus" style={{ borderColor: 'var(--dsp-border)' }}><Plus className="h-3.5 w-3.5" /></button>
+                            <button type="button" onClick={() => changeQty(l.key, 1)} aria-label="Increase" className="flex h-11 w-11 items-center justify-center rounded-lg border dsp-focus" style={{ borderColor: 'var(--dsp-border)' }}><Plus className="h-4 w-4" /></button>
                           </div>
                           <span className="w-16 text-right text-sm font-bold tabular-nums" style={{ color: 'var(--dsp-brand)' }}>{formatMenuPrice(l.price * l.qty)}</span>
-                          <button type="button" onClick={() => removeLine(l.key)} aria-label="Remove" className="rounded-lg p-1 dsp-focus" style={{ color: 'var(--dsp-danger)' }}><Trash2 className="h-4 w-4" /></button>
+                          <button type="button" onClick={() => removeLine(l.key)} aria-label="Remove" className="flex h-11 w-11 items-center justify-center rounded-lg dsp-focus" style={{ color: 'var(--dsp-danger)' }}><Trash2 className="h-4 w-4" /></button>
                         </li>
                       ))}
                     </ul>
@@ -317,7 +364,7 @@ export default function MenuBrowser({ categories, whatsappNumber, deliveryPricin
                     <div className="space-y-2.5">
                       <div className="grid grid-cols-2 gap-2">
                         {['takeaway', 'delivery'].map((t) => (
-                          <button key={t} type="button" onClick={() => setOrderType(t)}
+                          <button key={t} type="button" onClick={() => { setOrderType(t); setOrderErr(''); setFieldErrors((value) => ({ ...value, minimum: null })); }}
                                   className="rounded-lg border-2 py-2 text-sm font-semibold capitalize dsp-focus"
                                   style={{ borderColor: orderType === t ? 'var(--dsp-brand)' : 'var(--dsp-border)', color: orderType === t ? 'var(--dsp-brand)' : 'var(--dsp-ink)', background: orderType === t ? 'color-mix(in srgb, var(--dsp-brand) 8%, transparent)' : 'transparent' }}>
                             {t === 'takeaway' ? 'Pickup' : 'Delivery'}
@@ -364,17 +411,18 @@ export default function MenuBrowser({ categories, whatsappNumber, deliveryPricin
                       <div className="flex justify-between"><span style={{ color: 'var(--dsp-muted)' }}>Items</span><span className="tabular-nums">{formatMenuPrice(cartTotal)}</span></div>
                       {orderType === 'delivery' && <div className="flex justify-between gap-3"><span className="inline-flex items-center gap-1.5" style={{ color: 'var(--dsp-muted)' }}><Truck className="h-3.5 w-3.5" />Delivery</span><span className="tabular-nums">{deliveryPricing.enabled ? (deliveryFee > 0 ? formatMenuPrice(deliveryFee) : selectedBand || deliveryPricing.mode === 'fixed' ? 'Free' : 'Choose distance') : 'Free'}</span></div>}
                       <div className="flex justify-between border-t pt-1.5 font-bold" style={{ borderColor: 'var(--dsp-border)', color: 'var(--dsp-ink)' }}><span>Total</span><span className="tabular-nums">{formatMenuPrice(payableTotal)}</span></div>
+                      {deliveryMinimum.applies && <p id="delivery-minimum-note" className="pt-1 text-xs font-medium" role="status" style={{ color: deliveryMinimum.meetsMinimum ? 'var(--dsp-success)' : 'var(--dsp-danger)' }}>{deliveryMinimum.meetsMinimum ? `Delivery minimum of ${formatMenuPrice(deliveryMinimum.minimum)} reached.` : `Minimum delivery order: ${formatMenuPrice(deliveryMinimum.minimum)} · Add ${formatMenuPrice(deliveryMinimum.shortfall)} more in food items.`}</p>}
                       {orderType === 'delivery' && deliveryPricing.enabled && <p className="pt-1 text-[11px]" style={{ color: 'var(--dsp-muted)' }}>The restaurant will confirm the distance against your address.</p>}
                     </div>
 
                     {orderErr && <p className="mt-2 text-xs font-medium" role="alert" style={{ color: 'var(--dsp-danger)' }}>{orderErr}</p>}
 
-                    <button type="button" onClick={() => placeOrder()} disabled={placing}
+                    <button type="button" onClick={() => placeOrder()} disabled={placing || !deliveryMinimum.meetsMinimum} aria-describedby={deliveryMinimum.applies ? 'delivery-minimum-note' : undefined}
                             className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-white disabled:opacity-60 dsp-focus" style={{ background: 'var(--dsp-brand)' }}>
                       <ShoppingBag className="h-5 w-5" /> {placing ? 'Placing order…' : 'Place Order'}
                     </button>
-                    <button type="button" onClick={() => placeOrder({ openWhatsApp: true })} disabled={placing}
-                       className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border-2 px-4 py-3 text-sm font-semibold dsp-focus" style={{ borderColor: 'var(--dsp-brand)', color: 'var(--dsp-brand)' }}>
+                    <button type="button" onClick={() => placeOrder({ openWhatsApp: true })} disabled={placing || !deliveryMinimum.meetsMinimum} aria-describedby={deliveryMinimum.applies ? 'delivery-minimum-note' : undefined}
+                       className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border-2 px-4 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 dsp-focus" style={{ borderColor: 'var(--dsp-brand)', color: 'var(--dsp-brand)' }}>
                       <MessageCircle className="h-5 w-5" /> {placing ? 'Saving order…' : 'Send via WhatsApp'}
                     </button>
                     <p className="mt-2 text-center text-[11px]" style={{ color: 'var(--dsp-muted)' }}>
@@ -394,8 +442,8 @@ export default function MenuBrowser({ categories, whatsappNumber, deliveryPricin
 
 function Chip({ label, active, onClick }) {
   return (
-    <button type="button" role="tab" aria-selected={active} onClick={onClick}
-            className="shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors dsp-focus"
+    <button type="button" aria-pressed={active} onClick={onClick}
+            className="min-h-11 shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors dsp-focus"
             style={{ borderColor: active ? 'var(--dsp-brand)' : 'var(--dsp-border)', background: active ? 'var(--dsp-brand)' : 'var(--dsp-surface)', color: active ? '#fff' : 'var(--dsp-ink)' }}>
       {label}
     </button>

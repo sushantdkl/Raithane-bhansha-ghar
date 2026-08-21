@@ -4,11 +4,12 @@ import { requireAuth, handleRouteError } from '@/lib/api-guard.js';
 import { ensureAccountingSchema } from '@/lib/accounting.js';
 import { reverseJournal, listCorrections } from '@/lib/accounting-corrections.js';
 import { voidPaidBill, refundBill, listBillCorrections } from '@/lib/bill-corrections.js';
+import { correctionActionPermission } from '@/lib/correction-access.js';
 
 export async function GET(request) {
   try {
-    // Void/refund is a manager action — admin only.
-    const auth = await requireAuth(request, { roles: ['admin'] });
+    // Module access is required to view the accounting correction history.
+    const auth = await requireAuth(request, { permission: 'cashier.corrections' });
     if (auth.error) return auth.error;
     const db = Database.getInstance();
     await ensureAccountingSchema(db);
@@ -21,11 +22,16 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
-    const auth = await requireAuth(request, { roles: ['admin'] });
+    const auth = await requireAuth(request, { permission: 'cashier.corrections' });
     if (auth.error) return auth.error;
+    const data = await request.json();
+    const actionPermission = correctionActionPermission(data.action);
+    if (actionPermission) {
+      const actionAuth = await requireAuth(request, { permission: actionPermission, csrf: false });
+      if (actionAuth.error) return actionAuth.error;
+    }
     const db = Database.getInstance();
     await ensureAccountingSchema(db);
-    const data = await request.json();
     const by = auth.user?.id || null;
 
     if (data.action === 'reverse') {

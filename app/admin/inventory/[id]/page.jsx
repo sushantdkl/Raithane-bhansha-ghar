@@ -1,17 +1,19 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import AdminLayout from '@/components/admin/admin-layout';
 import {
   ArrowLeft, Package, TrendingUp, TrendingDown, AlertTriangle, ChefHat,
-  Truck, Trash, Wrench, Repeat,
+  Truck, Trash, Wrench, Repeat, Pencil,
 } from 'lucide-react';
 import { useToast } from '@/components/ui/toast';
 import { friendlyFromError } from '@/lib/friendly-message';
 import QuickRestockModal from '@/components/inventory/quick-restock-modal';
+import ItemFormModal from '@/components/inventory/item-form-modal';
 import { formatNepalDate, formatNepalTime } from '@/lib/time-utils';
+import { panelHref } from '@/lib/panel-path.js';
 
 function authedRequest(url, options = {}) {
   const token = localStorage.getItem('pos_token');
@@ -47,13 +49,22 @@ function statusOf(item) {
 export default function InventoryItemDetailPage() {
   const { id } = useParams();
   const router = useRouter();
+  const pathname = usePathname();
   const { addToast } = useToast();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [showRestock, setShowRestock] = useState(false);
+  const [showEdit, setShowEdit] = useState(false);
+  const [suppliers, setSuppliers] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [menuItems, setMenuItems] = useState([]);
 
   useEffect(() => {
     fetchData();
+    // Edit picklists — same source the inventory list page uses.
+    authedRequest('/api/admin/suppliers').then((r) => r.json()).then((d) => setSuppliers(d.suppliers || [])).catch(() => {});
+    authedRequest('/api/admin/inventory-categories').then((r) => r.json()).then((d) => setCategories((d.categories || []).map((c) => c.name).filter(Boolean))).catch(() => {});
+    authedRequest('/api/admin/products').then((r) => r.json()).then((d) => setMenuItems(d.products || [])).catch(() => {});
   }, [id]);
 
   async function fetchData() {
@@ -89,7 +100,7 @@ export default function InventoryItemDetailPage() {
       <header className="bg-white border-b border-gray-200 px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <button onClick={() => router.push('/admin/inventory')} className="p-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 shrink-0">
+            <button onClick={() => router.push(panelHref(pathname, '/admin/inventory'))} className="p-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 shrink-0">
               <ArrowLeft className="w-5 h-5" />
             </button>
             <div className="min-w-0">
@@ -97,12 +108,20 @@ export default function InventoryItemDetailPage() {
               <p className="text-gray-500 text-sm">{item.category || 'Uncategorized raw material'}</p>
             </div>
           </div>
-          <button
-            onClick={() => setShowRestock(true)}
-            className="flex items-center gap-1.5 px-3 py-2.5 bg-gray-900 text-white rounded-xl hover:bg-gray-800 font-semibold text-sm shrink-0"
-          >
-            <Truck className="w-4 h-4" /> Restock
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => setShowEdit(true)}
+              className="flex items-center gap-1.5 px-3 py-2.5 border border-gray-300 text-gray-700 rounded-xl hover:bg-gray-50 font-semibold text-sm"
+            >
+              <Pencil className="w-4 h-4" /> Edit
+            </button>
+            <button
+              onClick={() => setShowRestock(true)}
+              className="flex items-center gap-1.5 px-3 py-2.5 bg-gray-900 text-white rounded-xl hover:bg-gray-800 font-semibold text-sm"
+            >
+              <Truck className="w-4 h-4" /> Restock
+            </button>
+          </div>
         </div>
       </header>
 
@@ -140,7 +159,7 @@ export default function InventoryItemDetailPage() {
               {recipesUsing.map((r) => (
                 <Link
                   key={r.id}
-                  href={`/admin/recipes/${r.id}`}
+                  href={panelHref(pathname, `/admin/recipes/${r.id}`)}
                   className="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2 text-sm hover:bg-gray-50"
                 >
                   <span className="font-medium text-gray-800">{r.menu_item_name || r.name}</span>
@@ -205,6 +224,19 @@ export default function InventoryItemDetailPage() {
           onClose={() => setShowRestock(false)}
           onRestocked={() => {
             setShowRestock(false);
+            fetchData();
+          }}
+        />
+      )}
+      {showEdit && (
+        <ItemFormModal
+          item={item}
+          suppliers={suppliers}
+          categories={categories}
+          menuItems={menuItems}
+          onClose={() => setShowEdit(false)}
+          onSaved={() => {
+            setShowEdit(false);
             fetchData();
           }}
         />

@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import { getPrimaryAdminId } from '@/lib/employees.js';
 import { ensurePayrollSchema } from '@/lib/payroll.js';
 import { requireAuth } from '@/lib/api-guard.js';
+import { ensureHrmSchema, validateStaffAssignment } from '@/lib/hrm.js';
 
 export async function GET(request) {
   try {
@@ -11,14 +12,17 @@ export async function GET(request) {
     if (auth.error) return auth.error;
 
     const db = Database.getInstance();
-    await ensurePayrollSchema(db);
+    await Promise.all([ensurePayrollSchema(db), ensureHrmSchema(db)]);
     const primaryId = await getPrimaryAdminId(db);
 
     const employees = await db.all(`
-      SELECT id, username, full_name, role, email, phone, is_active, created_at,
-             salary, hire_date, position
-      FROM users
-      ORDER BY id ASC
+      SELECT u.id, u.username, u.full_name, u.role, u.email, u.phone, u.is_active, u.created_at,
+             u.salary, u.hire_date, u.position, u.department_id, u.designation_id,
+             d.name AS department_name, g.name AS designation_name
+      FROM users u
+      LEFT JOIN hr_departments d ON d.id=u.department_id
+      LEFT JOIN hr_designations g ON g.id=u.designation_id
+      ORDER BY u.id ASC
     `);
 
     return NextResponse.json({
@@ -45,7 +49,8 @@ export async function POST(request) {
 
     const data = await request.json();
     const db = Database.getInstance();
-    await ensurePayrollSchema(db);
+    await Promise.all([ensurePayrollSchema(db), ensureHrmSchema(db)]);
+    const assignment = await validateStaffAssignment(db, data.department_id, data.designation_id);
 
     // Check if username already exists
     const existing = await db.get('SELECT id FROM users WHERE username = ?', [data.username]);
@@ -62,8 +67,8 @@ export async function POST(request) {
     const result = await db.run(`
       INSERT INTO users (
         username, full_name, role, password_hash, email, phone, is_active,
-        salary, hire_date, position
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        salary, hire_date, position, department_id, designation_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
       data.username,
       data.full_name,
@@ -74,13 +79,17 @@ export async function POST(request) {
       data.is_active ? 1 : 0,
       data.salary === '' || data.salary == null ? null : Number(data.salary),
       data.hire_date || null,
-      data.position || null
+      data.position || null,
+      assignment.departmentId,
+      assignment.designationId
     ]);
 
     const employee = await db.get(`
-      SELECT id, username, full_name, role, email, phone, is_active, created_at,
-             salary, hire_date, position
-      FROM users WHERE id = ?
+      SELECT u.id, u.username, u.full_name, u.role, u.email, u.phone, u.is_active, u.created_at,
+             u.salary, u.hire_date, u.position, u.department_id, u.designation_id,
+             d.name AS department_name, g.name AS designation_name
+      FROM users u LEFT JOIN hr_departments d ON d.id=u.department_id
+      LEFT JOIN hr_designations g ON g.id=u.designation_id WHERE u.id = ?
     `, [result.lastInsertRowid]);
 
     return NextResponse.json({ 
@@ -103,7 +112,8 @@ export async function PUT(request) {
 
     const data = await request.json();
     const db = Database.getInstance();
-    await ensurePayrollSchema(db);
+    await Promise.all([ensurePayrollSchema(db), ensureHrmSchema(db)]);
+    const assignment = await validateStaffAssignment(db, data.department_id, data.designation_id);
 
     // Check if username is taken by another user
     const existing = await db.get('SELECT id FROM users WHERE username = ? AND id != ?', [data.username, data.id]);
@@ -124,7 +134,8 @@ export async function PUT(request) {
       await db.run(`
         UPDATE users
         SET username = ?, full_name = ?, role = ?, password_hash = ?,
-            email = ?, phone = ?, is_active = ?, salary = ?, hire_date = ?, position = ?
+            email = ?, phone = ?, is_active = ?, salary = ?, hire_date = ?, position = ?,
+            department_id = ?, designation_id = ?
         WHERE id = ?
       `, [
         data.username,
@@ -137,13 +148,16 @@ export async function PUT(request) {
         salary,
         data.hire_date || null,
         data.position || null,
+        assignment.departmentId,
+        assignment.designationId,
         data.id
       ]);
     } else {
       await db.run(`
         UPDATE users
         SET username = ?, full_name = ?, role = ?,
-            email = ?, phone = ?, is_active = ?, salary = ?, hire_date = ?, position = ?
+            email = ?, phone = ?, is_active = ?, salary = ?, hire_date = ?, position = ?,
+            department_id = ?, designation_id = ?
         WHERE id = ?
       `, [
         data.username,
@@ -155,14 +169,18 @@ export async function PUT(request) {
         salary,
         data.hire_date || null,
         data.position || null,
+        assignment.departmentId,
+        assignment.designationId,
         data.id
       ]);
     }
 
     const employee = await db.get(`
-      SELECT id, username, full_name, role, email, phone, is_active, created_at,
-             salary, hire_date, position
-      FROM users WHERE id = ?
+      SELECT u.id, u.username, u.full_name, u.role, u.email, u.phone, u.is_active, u.created_at,
+             u.salary, u.hire_date, u.position, u.department_id, u.designation_id,
+             d.name AS department_name, g.name AS designation_name
+      FROM users u LEFT JOIN hr_departments d ON d.id=u.department_id
+      LEFT JOIN hr_designations g ON g.id=u.designation_id WHERE u.id = ?
     `, [data.id]);
 
     return NextResponse.json({ 
@@ -208,17 +226,10 @@ export async function DELETE(request) {
       );
     }
 
-    await db.transaction(async () => {
-      try { await db.run('DELETE FROM sessions WHERE user_id = ?', [userId]); } catch { /* optional */ }
-      try { await db.run('DELETE FROM devices WHERE user_id = ?', [userId]); } catch { /* optional */ }
-      try { await db.run('UPDATE tables SET waiter_id = NULL WHERE waiter_id = ?', [userId]); } catch { /* optional */ }
-      try { await db.run('UPDATE orders SET waiter_id = NULL WHERE waiter_id = ?', [userId]); } catch { /* optional */ }
-      try { await db.run('UPDATE bills SET cashier_id = NULL WHERE cashier_id = ?', [userId]); } catch { /* optional */ }
-      await db.run('DELETE FROM users WHERE id = ?', [userId]);
-    });
+    await db.run('UPDATE users SET is_active = 0 WHERE id = ?', [userId]);
 
     return NextResponse.json({
-      message: 'Employee deleted successfully.',
+      message: 'Employee deactivated. Their identity and history were preserved.',
     });
   } catch (error) {
     console.error('Delete employee error:', error);

@@ -22,7 +22,7 @@ import { listDrawers, listBankAccounts } from '@/lib/accounting-cash.js';
  */
 export async function GET(request) {
   try {
-    const auth = await requireAuth(request, { roles: ['admin'] });
+    const auth = await requireAuth(request, { anyPermission: ['cashier.general_ledger', 'cashier.cash_book', 'cashier.bank_book'] });
     if (auth.error) return auth.error;
 
     const db = Database.getInstance();

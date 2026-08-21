@@ -18,6 +18,7 @@ import { nextDocumentNumber } from '@/lib/document-numbers.js';
 import { currentBusinessDayId } from '@/lib/business-days.js';
 import { ensurePermissionCache, isPermissionAllowedSync } from '@/lib/permissions.js';
 import { ensureOrderColumns } from '@/lib/online-orders.js';
+import { ensureDeliverySchema } from '@/lib/delivery.js';
 
 const round2 = (v) => Math.round((Number(v) + Number.EPSILON) * 100) / 100;
 const EPS = 0.01;
@@ -95,6 +96,7 @@ export async function POST(request, context) {
     await ensureKotProSchema(db);
     await ensureAccountingSchema(db);
     await ensureSplitPaymentSchema(db);
+    await ensureDeliverySchema(db);
 
     if (Number(data.discount || 0) > 0 && auth.user.role !== 'admin') {
       await ensurePermissionCache(db);
@@ -187,12 +189,26 @@ export async function POST(request, context) {
       const subtotal = Number(itemsSum?.total || 0);
       if (subtotal <= 0) throw Object.assign(new Error('This order has no billable items.'), { status: 409, code: 'empty_order' });
 
+      const isDelivery = data.delivery == null
+        ? String(order.order_type || '').toLowerCase() === 'delivery'
+        : Boolean(data.delivery);
+      if (isDelivery && order.table_id) {
+        throw Object.assign(new Error('Only a table-less takeaway can be changed to delivery at checkout.'), { status: 400 });
+      }
+      const finalOrderType = isDelivery ? 'delivery' : (order.table_id ? 'dine_in' : 'takeaway');
       const requestedDeliveryFee = data.delivery_fee == null
         ? Number(reopenedBill?.delivery_fee ?? order.delivery_fee ?? 0)
         : Number(data.delivery_fee);
-      const deliveryFee = String(order.order_type || '').toLowerCase() === 'delivery'
+      const deliveryFee = isDelivery
         ? Math.max(0, Number.isFinite(requestedDeliveryFee) ? requestedDeliveryFee : 0)
         : 0;
+      // undefined (field omitted) preserves whatever was already assigned; an explicit
+      // null (cleared in the picker) or an id both replace it.
+      const deliveryExecutiveId = !isDelivery
+        ? null
+        : data.delivery_executive_id !== undefined
+          ? (data.delivery_executive_id ? parseInt(data.delivery_executive_id, 10) : null)
+          : (order.delivery_executive_id || null);
       const totals = calculateBillTotals(subtotal, {
         discountAmount: Number(data.discount || 0) > 0 ? Number(data.discount) : undefined,
         vatPercent,
@@ -261,13 +277,14 @@ export async function POST(request, context) {
         }
 
         await tx.run(
-          `UPDATE orders SET status = 'completed', customer_id = COALESCE(?, customer_id),
+        `UPDATE orders SET status = 'completed', order_type = ?, customer_id = COALESCE(?, customer_id),
              customer_name = COALESCE(?, customer_name), customer_phone = COALESCE(?, customer_phone),
-             payment_method = COALESCE(?, payment_method), delivery_fee = ?,
+             payment_method = COALESCE(?, payment_method), delivery_fee = ?, delivery_executive_id = ?,
              updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
           [
+            finalOrderType,
             customerInfo.customer_id, customerInfo.customer_name, customerInfo.customer_phone,
-            primaryPaymentMethod(payment.allocations || []), totals.deliveryFee, orderId,
+            primaryPaymentMethod(payment.allocations || []), totals.deliveryFee, deliveryExecutiveId, orderId,
           ]
         );
         await completeOrderKots(tx, orderId);
@@ -297,7 +314,7 @@ export async function POST(request, context) {
           [orderId]
         );
         return {
-          order,
+          order: { ...order, order_type: finalOrderType, delivery_fee: deliveryFee, delivery_executive_id: deliveryExecutiveId },
           billId: reopenedBill.id,
           billNumber: reopenedBill.bill_number,
           totals,
@@ -351,13 +368,14 @@ export async function POST(request, context) {
       });
 
       await tx.run(
-        `UPDATE orders SET status = 'completed', customer_id = COALESCE(?, customer_id),
+        `UPDATE orders SET status = 'completed', order_type = ?, customer_id = COALESCE(?, customer_id),
            customer_name = COALESCE(?, customer_name), customer_phone = COALESCE(?, customer_phone),
-           payment_method = COALESCE(?, payment_method), delivery_fee = ?,
+           payment_method = COALESCE(?, payment_method), delivery_fee = ?, delivery_executive_id = ?,
            updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
         [
+          finalOrderType,
           customerInfo.customer_id, customerInfo.customer_name, customerInfo.customer_phone,
-          primaryPaymentMethod(payment.allocations || allocations), totals.deliveryFee, orderId,
+          primaryPaymentMethod(payment.allocations || allocations), totals.deliveryFee, deliveryExecutiveId, orderId,
         ]
       );
       await completeOrderKots(tx, orderId);
@@ -386,7 +404,7 @@ export async function POST(request, context) {
         `SELECT * FROM order_items WHERE order_id = ? AND COALESCE(status,'') NOT IN ('voided','cancelled') ORDER BY id`,
         [orderId]
       );
-      return { order, billId, billNumber, totals, payment, customerInfo, items, allocations, reopened: false, alreadyPaid: 0, due: totals.total, refundDue: 0 };
+      return { order: { ...order, order_type: finalOrderType, delivery_fee: deliveryFee, delivery_executive_id: deliveryExecutiveId }, billId, billNumber, totals, payment, customerInfo, items, allocations, reopened: false, alreadyPaid: 0, due: totals.total, refundDue: 0 };
     });
 
     // Reopen change summary: what items were added / removed / changed vs the
@@ -475,6 +493,7 @@ export async function POST(request, context) {
         bill_number: result.billNumber,
         order_number: result.order.order_number,
         table_number: result.order.table_number,
+        order_type: result.order.order_type,
         kot_numbers: kots.filter((k) => k.kot_type !== 'cancellation').map((k) => k.kot_number),
         items: result.items,
         subtotal: result.totals.subtotal,

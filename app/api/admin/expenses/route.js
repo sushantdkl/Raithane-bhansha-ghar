@@ -5,6 +5,7 @@ import { ensureSqliteTable } from '@/lib/db/ensure-sqlite-table.js';
 import { ensureColumn } from '@/lib/db/schema-helpers.js';
 import { readListParams, resolveOrderBy, buildSearch, paginateQuery } from '@/lib/paginate.js';
 import { currentBusinessDayId } from '@/lib/business-days.js';
+import { nepalDateString } from '@/lib/report-dates.js';
 
 async function ensureExpensesReady(db) {
   await ensureSqliteTable(
@@ -125,7 +126,7 @@ async function buildSummary(db, where, params) {
 
 export async function GET(request) {
   try {
-    const auth = await requireAuth(request, { roles: ['admin', 'cashier'] });
+    const auth = await requireAuth(request, { permission: 'cashier.expenses' });
     if (auth.error) return auth.error;
 
     const db = Database.getInstance();
@@ -193,7 +194,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
-    const auth = await requireAuth(request, { roles: ['admin', 'cashier'] });
+    const auth = await requireAuth(request, { permission: 'cashier.expenses' });
     if (auth.error) return auth.error;
 
     const data = await request.json();
@@ -201,7 +202,7 @@ export async function POST(request) {
     await ensureExpensesReady(db);
     const businessDayId = await currentBusinessDayId(db, { required: true });
 
-    const dateVal = data.purchase_date || data.expense_date || new Date().toISOString().split('T')[0];
+    const dateVal = data.purchase_date || data.expense_date || nepalDateString();
 
     const { ensureAccountingSchema, postExpenseJournal } = await import('@/lib/accounting.js');
     await ensureAccountingSchema(db);
@@ -256,7 +257,7 @@ export async function POST(request) {
 
 export async function PUT(request) {
   try {
-    const auth = await requireAuth(request, { roles: ['admin'] });
+    const auth = await requireAuth(request, { permission: 'cashier.expenses' });
     if (auth.error) return auth.error;
 
     const data = await request.json();
@@ -271,7 +272,7 @@ export async function PUT(request) {
       return NextResponse.json({ error: 'A closed business day expense cannot be edited.' }, { status: 409 });
     }
 
-    const dateVal = data.purchase_date || data.expense_date || new Date().toISOString().split('T')[0];
+    const dateVal = data.purchase_date || data.expense_date || nepalDateString();
 
     const expense = await db.transaction(async (tx) => {
       await tx.run(
@@ -322,7 +323,7 @@ export async function PUT(request) {
 
 export async function DELETE(request) {
   try {
-    const auth = await requireAuth(request, { roles: ['admin'] });
+    const auth = await requireAuth(request, { permission: 'cashier.expenses' });
     if (auth.error) return auth.error;
 
     const { searchParams } = new URL(request.url);

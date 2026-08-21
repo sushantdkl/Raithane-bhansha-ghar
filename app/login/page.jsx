@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '@/lib/auth-context'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Delete, LogIn, RefreshCw, ShieldCheck, UserRound } from 'lucide-react'
+import { Delete, LogIn, RefreshCw, UserRound } from 'lucide-react'
+import { RESTAURANT } from '@/lib/restaurant-info.js'
 
-const BRAND_NAME = 'Raithane Daure Chulo'
+const BRAND_NAME = RESTAURANT.name
 
 export default function LoginPage() {
   const [users, setUsers] = useState([])
@@ -111,12 +112,14 @@ export default function LoginPage() {
     >
       <Card className="w-full max-w-5xl shadow-2xl border" style={{ borderColor: '#E6DED5' }}>
         <CardHeader className="text-center space-y-2">
-          <div
-            className="mx-auto w-14 h-14 rounded-2xl flex items-center justify-center text-white shadow-md"
-            style={{ background: '#8F3F2D' }}
-          >
-            <ShieldCheck className="w-7 h-7" />
-          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={RESTAURANT.logo}
+            alt={`${BRAND_NAME} logo`}
+            width={128}
+            height={128}
+            className="mx-auto h-28 w-28 object-contain"
+          />
           <CardTitle className="text-xl" style={{ color: '#211A17' }}>{BRAND_NAME}</CardTitle>
           <CardDescription>Select your user and enter your PIN</CardDescription>
         </CardHeader>

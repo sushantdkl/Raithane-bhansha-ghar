@@ -15,12 +15,19 @@ export default function CorrectionsPage() {
   const { addToast } = useToast();
   const [history, setHistory] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [capabilities, setCapabilities] = useState(null);
   const [refundForm, setRefundForm] = useState({ bill_number: '', full: true, amount: '', method: 'cash', reason: '' });
   const [voidForm, setVoidForm] = useState({ bill_number: '', reason: '', restock: true });
   const [reverseForm, setReverseForm] = useState({ journal_id: '', reason: '' });
   const keyRef = useRef(newKey());
 
-  const load = () => apiJson('/api/admin/corrections').then((d) => setHistory(d.bill_corrections || [])).catch(() => {});
+  const load = () => Promise.all([
+    apiJson('/api/admin/corrections'),
+    apiJson('/api/auth/capabilities'),
+  ]).then(([data, access]) => {
+    setHistory(data.bill_corrections || []);
+    setCapabilities(access.capabilities || {});
+  }).catch(() => {});
   useEffect(() => { load(); }, []);
 
   const post = async (body, done) => {
@@ -62,7 +69,7 @@ export default function CorrectionsPage() {
 
       <div className="space-y-6 bg-gray-50 p-4 sm:p-6 lg:p-8">
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-          <Card icon={Undo2} title="Refund" hint="Return money for a served bill. Full or partial; over-refund is blocked. Stock stays consumed.">
+          {capabilities?.['bills.refund'] === true && <Card icon={Undo2} title="Refund" hint="Return money for a served bill. Full or partial; over-refund is blocked. Stock stays consumed.">
             <Field label="Bill number"><input value={refundForm.bill_number} onChange={(e) => setRefundForm((f) => ({ ...f, bill_number: e.target.value }))} className={INPUT} placeholder="e.g. BILL-000123" /></Field>
             <label className="flex items-center gap-2 text-sm text-gray-700">
               <input type="checkbox" checked={refundForm.full} onChange={(e) => setRefundForm((f) => ({ ...f, full: e.target.checked }))} className="h-4 w-4 rounded border-gray-300" /> Full refund
@@ -75,9 +82,9 @@ export default function CorrectionsPage() {
             </Field>
             <Field label="Reason"><input value={refundForm.reason} onChange={(e) => setRefundForm((f) => ({ ...f, reason: e.target.value }))} className={INPUT} placeholder="required" /></Field>
             <button disabled={busy} onClick={doRefund} className={BTN}>Post refund</button>
-          </Card>
+          </Card>}
 
-          <Card icon={Ban} title="Void Bill" hint="Undo a paid bill entirely — reverses sale, payment & tax, cancels the order, frees the table.">
+          {capabilities?.['bills.void'] === true && <Card icon={Ban} title="Void Bill" hint="Undo a paid bill entirely — reverses sale, payment & tax, cancels the order, frees the table.">
             <Field label="Bill number"><input value={voidForm.bill_number} onChange={(e) => setVoidForm((f) => ({ ...f, bill_number: e.target.value }))} className={INPUT} placeholder="e.g. BILL-000123" /></Field>
             <label className="flex items-center gap-2 text-sm text-gray-700">
               <input type="checkbox" checked={voidForm.restock} onChange={(e) => setVoidForm((f) => ({ ...f, restock: e.target.checked }))} className="h-4 w-4 rounded border-gray-300" /> Return items to inventory
@@ -85,7 +92,7 @@ export default function CorrectionsPage() {
             <Field label="Reason"><input value={voidForm.reason} onChange={(e) => setVoidForm((f) => ({ ...f, reason: e.target.value }))} className={INPUT} placeholder="required" /></Field>
             <p className="text-xs text-gray-400">To void an order before payment, cancel it from Orders — that already restores stock.</p>
             <button disabled={busy} onClick={doVoid} className={BTN}>Void bill</button>
-          </Card>
+          </Card>}
 
           <Card icon={RotateCcw} title="Reverse Journal" hint="Post the exact opposite of any journal by its id.">
             <Field label="Journal id"><input type="number" value={reverseForm.journal_id} onChange={(e) => setReverseForm((f) => ({ ...f, journal_id: e.target.value }))} className={INPUT} placeholder="from General Ledger → Journal" /></Field>

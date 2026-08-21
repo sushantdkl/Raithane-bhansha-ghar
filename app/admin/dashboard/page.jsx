@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePanelRouter } from '@/lib/use-panel-router.js';
 import AdminLayout from '@/components/admin/admin-layout';
 import {
   DollarSign, ShoppingCart, TrendingUp, TrendingDown, LayoutGrid,
@@ -15,6 +15,11 @@ import { TrendChart } from '@/components/admin/report-kit';
 import { FEATURES } from '@/lib/deployment';
 import { useToast } from '@/components/ui/toast';
 import { useConfirm } from '@/components/ui/confirm';
+import {
+  tableBoardState, isRunningTable, isReservedTable,
+  groupTablesByRoom, filterRoomGroups, computeTableStatusCounts,
+  TableRoomBoard,
+} from '@/components/tables/table-room-board';
 
 function authedRequest(url) {
   const token = localStorage.getItem('pos_token');
@@ -23,10 +28,12 @@ function authedRequest(url) {
 
 function formatBusinessDate(value) {
   if (!value) return '-';
-  const [year, month, day] = String(value).slice(0, 10).split('-');
-  if (!year || !month || !day) return value;
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  return `${day} ${months[Number(month) - 1] || month} ${year}`;
+  const raw = String(value).trim();
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(raw)
+    ? raw
+    : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value));
+  const parsed = new Date(`${iso}T12:00:00+05:45`);
+  return parsed.toLocaleDateString('en-GB', { timeZone: 'Asia/Kathmandu', day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 // ponytail: no restaurant-hours table exists yet — greeting/open-closed/shift are
@@ -94,18 +101,8 @@ const ACTIVITY_META = {
   manual_adjustment: { icon: Package, tone: 'text-gray-500 bg-gray-100' },
 };
 
-function tableBoardState(table) {
-  const running = (table.parties || []).length > 0 || table.current_order_id;
-  if (running) return 'running';
-  if (['reserved', 'reserved_arrived'].includes(table.status)) return 'reserved';
-  return 'available';
-}
-
-const isRunningTable = (table) => tableBoardState(table) === 'running';
-const isReservedTable = (table) => tableBoardState(table) === 'reserved';
-
 export default function AdminDashboard() {
-  const router = useRouter();
+  const router = usePanelRouter();
   const { addToast } = useToast();
   const { confirm } = useConfirm();
   const { greeting, GreetingIcon, isOpen, shift, timeLabel } = useTimeContext();
@@ -230,31 +227,12 @@ export default function AdminDashboard() {
   const reservedTables = tables.filter(isReservedTable);
   const freeTables = Math.max(0, tables.length - occupiedTables.length - reservedTables.length);
   const floorAmount = occupiedTables.reduce((s, t) => s + Number(t.current_amount || 0), 0);
-  const tableRooms = useMemo(() => {
-    const groups = new Map();
-    for (const table of tables) {
-      const room = String(table.section || table.floor || 'Main Room').trim();
-      if (!groups.has(room)) groups.set(room, { room, floors: new Set(), tables: [] });
-      const group = groups.get(room);
-      group.floors.add(String(table.floor || 'Unassigned').trim());
-      group.tables.push(table);
-    }
-    return Array.from(groups.values()).map((group) => ({
-      ...group,
-      floorLabel: Array.from(group.floors).join(', '),
-    }));
-  }, [tables]);
-  const visibleTableRooms = useMemo(() => tableRooms
-    .filter((group) => tableRoomFilter === 'all' || group.room === tableRoomFilter)
-    .map((group) => ({
-      ...group,
-      tables: group.tables.filter((table) => tableStatusFilter === 'all' || tableBoardState(table) === tableStatusFilter),
-    }))
-    .filter((group) => group.tables.length > 0), [tableRooms, tableRoomFilter, tableStatusFilter]);
-  const tableStatusCounts = useMemo(() => tables.reduce((counts, table) => {
-    counts[tableBoardState(table)] += 1;
-    return counts;
-  }, { available: 0, running: 0, reserved: 0 }), [tables]);
+  const tableRooms = useMemo(() => groupTablesByRoom(tables), [tables]);
+  const visibleTableRooms = useMemo(
+    () => filterRoomGroups(tableRooms, tableRoomFilter, tableStatusFilter),
+    [tableRooms, tableRoomFilter, tableStatusFilter]
+  );
+  const tableStatusCounts = useMemo(() => computeTableStatusCounts(tables), [tables]);
   const updatedAgo = (() => {
     void tick;
     if (!lastUpdated) return null;
@@ -339,7 +317,7 @@ export default function AdminDashboard() {
             </div>
             <div>
               <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">{greeting}</h1>
-              <p className="text-gray-500 mt-0.5 text-sm">Counter overview — sales, open work, and what needs action.</p>
+              <p className="text-gray-500 mt-0.5 text-sm">Restaurant overview — sales, open work, and what needs action.</p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -348,7 +326,7 @@ export default function AdminDashboard() {
               onClick={() => router.push('/admin/pos')}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-900 text-white text-xs font-semibold hover:bg-gray-800"
             >
-              Open POS
+              Takeaway
             </button>
             <button
               type="button"
@@ -755,6 +733,22 @@ export default function AdminDashboard() {
               </div>
             </div>
 
+            {/* Today's cancellation summary */}
+            <section aria-label="Today's cancellations" className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="min-h-24 rounded-xl border border-red-200 bg-red-50/70 p-4">
+                <p className="text-2xl font-bold text-red-700 tabular-nums">{kpis?.cancelledOrdersToday?.value ?? 0}</p>
+                <p className="mt-1 text-xs font-semibold text-red-700">Cancelled orders today</p>
+              </div>
+              <div className="min-h-24 rounded-xl border border-red-200 bg-red-50/70 p-4">
+                <p className="text-2xl font-bold text-red-700 tabular-nums">{kpis?.cancelledBillsToday?.value ?? 0}</p>
+                <p className="mt-1 text-xs font-semibold text-red-700">Cancelled bills today</p>
+              </div>
+              <div className="min-h-24 rounded-xl border border-red-200 bg-red-50/70 p-4">
+                <p className="text-2xl font-bold text-red-700 tabular-nums">{kpis?.cancelledKotsToday?.value ?? 0}</p>
+                <p className="mt-1 text-xs font-semibold text-red-700">Cancelled KOTs today</p>
+              </div>
+            </section>
+
             {(kpis?.refundsToday?.value > 0 || kpis?.discountsToday?.value > 0) && (
               <div className="flex flex-wrap gap-3 text-sm">
                 {kpis?.refundsToday?.value > 0 && (
@@ -823,7 +817,7 @@ export default function AdminDashboard() {
                           : 'Place an order in POS or accept an online order to kick things off.'}
                     </p>
                     <div className="mt-3 flex justify-center gap-2">
-                      <button type="button" onClick={() => router.push('/admin/pos')} className="rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-semibold text-white">Open POS</button>
+                      <button type="button" onClick={() => router.push('/admin/pos')} className="rounded-lg bg-gray-900 px-3 py-1.5 text-xs font-semibold text-white">Takeaway</button>
                       <button type="button" onClick={() => router.push('/admin/business-days')} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
                         <CalendarClock className="h-3.5 w-3.5" />
                         Opening & Closing
@@ -1049,77 +1043,5 @@ export default function AdminDashboard() {
         )}
       </div>
     </AdminLayout>
-  );
-}
-
-function TableRoomBoard({ tables, rooms, visibleRooms, roomFilter, statusFilter, statusCounts, onRoomFilter, onStatusFilter, onTableClick }) {
-  return (
-    <div className="space-y-5">
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        <RoomFilterButton active={roomFilter === 'all'} onClick={() => onRoomFilter('all')} label="All Rooms" count={tables.length} />
-        {rooms.map((group) => (
-          <RoomFilterButton key={group.room} active={roomFilter === group.room} onClick={() => onRoomFilter(group.room)} label={group.room} sub={`Floor: ${group.floorLabel}`} count={group.tables.length} />
-        ))}
-      </div>
-
-      <div className="flex flex-wrap gap-2 border-y border-gray-100 py-3">
-        {[
-          ['all', 'All', tables.length],
-          ['available', 'Available', statusCounts.available],
-          ['running', 'Running', statusCounts.running],
-          ['reserved', 'Reserved', statusCounts.reserved],
-        ].map(([value, label, count]) => (
-          <button key={value} type="button" onClick={() => onStatusFilter(value)} className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-transform duration-150 active:scale-[0.97] ${statusFilter === value ? 'bg-gray-950 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
-            {label} ({count})
-          </button>
-        ))}
-      </div>
-
-      {visibleRooms.length === 0 ? (
-        <p className="py-8 text-center text-sm text-gray-400">No tables match this filter.</p>
-      ) : visibleRooms.map((group) => (
-        <div key={group.room}>
-          <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-            <div>
-              <h3 className="text-base font-bold text-gray-900">{group.room}</h3>
-              <p className="text-xs text-gray-500">Floor: {group.floorLabel}</p>
-            </div>
-            <span className="text-xs font-medium text-gray-400">{group.tables.length} Table{group.tables.length === 1 ? '' : 's'}</span>
-          </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-            {group.tables.map((table) => <DashboardTableCard key={table.id} table={table} onClick={() => onTableClick(table)} />)}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function RoomFilterButton({ active, onClick, label, sub, count }) {
-  return (
-    <button type="button" onClick={onClick} className={`min-w-max rounded-lg border px-3 py-2 text-left transition-transform duration-150 active:scale-[0.97] ${active ? 'border-gray-950 bg-gray-950 text-white' : 'border-gray-200 bg-white text-gray-700 hover:border-gray-400'}`}>
-      <span className="block text-xs font-semibold">{label} <span className={active ? 'text-gray-300' : 'text-gray-400'}>({count})</span></span>
-      {sub && <span className={`mt-0.5 block text-[10px] ${active ? 'text-gray-300' : 'text-gray-400'}`}>• {sub}</span>}
-    </button>
-  );
-}
-
-function DashboardTableCard({ table, onClick }) {
-  const state = tableBoardState(table);
-  const running = state === 'running';
-  const reserved = state === 'reserved';
-  return (
-    <button type="button" onClick={onClick} className={`min-h-[116px] rounded-lg border-2 p-3 text-left transition-[border-color,box-shadow,transform] duration-150 hover:shadow-md active:scale-[0.98] ${running ? 'border-sky-300 bg-sky-50 hover:border-sky-400' : reserved ? 'border-red-300 bg-red-50 hover:border-red-400' : 'border-emerald-200 bg-emerald-50 hover:border-emerald-400'}`}>
-      <div className="flex items-start justify-between gap-1">
-        <span className="text-xl font-bold text-gray-900">{table.table_number}</span>
-        <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${running ? 'bg-sky-200 text-sky-900' : reserved ? 'bg-red-200 text-red-900' : 'bg-emerald-200 text-emerald-900'}`}>
-          {state === 'running' ? 'Running' : state === 'reserved' ? 'Reserved' : 'Available'}
-        </span>
-      </div>
-      <p className="mt-1 text-xs text-gray-500">{Number(table.capacity || 0)} Seat{Number(table.capacity || 0) === 1 ? '' : 's'}</p>
-      {running ? (
-        <div className="mt-2 space-y-0.5"><p className="text-xs font-semibold text-sky-800">{table.party_count || 1} part{(table.party_count || 1) === 1 ? 'y' : 'ies'} · {formatCurrency(table.current_amount || 0)}</p>{table.unsent_count > 0 && <p className="text-[11px] font-medium text-amber-700">{table.unsent_count} unsent</p>}</div>
-      ) : reserved ? <p className="mt-2 text-xs font-medium text-red-700">View reservation</p> : <p className="mt-2 text-xs font-medium text-emerald-700">Open in POS</p>}
-    </button>
   );
 }

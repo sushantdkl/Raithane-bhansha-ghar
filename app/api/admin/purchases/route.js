@@ -17,7 +17,7 @@ async function cashierMayUseSupplier(db, user, supplierName) {
 
 export async function GET(request) {
   try {
-    const auth = await requireAuth(request, { roles: ['admin', 'cashier'], permission: 'purchases.view' });
+    const auth = await requireAuth(request, { anyPermission: ['cashier.purchases', 'purchases.view'] });
     if (auth.error) return auth.error;
 
     const db = Database.getInstance();

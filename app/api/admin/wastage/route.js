@@ -79,7 +79,7 @@ async function buildSummary(db) {
 
 export async function GET(request) {
   try {
-    const auth = await requireAuth(request, { roles: ['admin', 'kitchen', 'waiter', 'cashier'] });
+    const auth = await requireAuth(request, { rolesOrPermissions: { roles: ['kitchen', 'waiter'], permissions: ['cashier.wastage'] } });
     if (auth.error) return auth.error;
 
     const db = Database.getInstance();
@@ -101,7 +101,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
-    const auth = await requireAuth(request, { roles: ['admin', 'kitchen', 'waiter', 'cashier'] });
+    const auth = await requireAuth(request, { rolesOrPermissions: { roles: ['kitchen', 'waiter'], permissions: ['cashier.wastage'] } });
     if (auth.error) return auth.error;
 
     const data = await request.json();

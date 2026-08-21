@@ -4,6 +4,7 @@ import Database from '@/lib/db/index.js';
 import { calculateBillTotals, parseSettingsRates } from '@/lib/billing-totals.js';
 import { getOrderWorkspace, logPosEvent, ensureKotProSchema } from '@/lib/kot-service.js';
 import { ensureOrderColumns } from '@/lib/online-orders.js';
+import { assertCurrentBusinessDayRecord } from '@/lib/business-days.js';
 
 async function buildProforma(db, orderId, { discount = 0 } = {}) {
   const workspace = await getOrderWorkspace(db, orderId);
@@ -33,6 +34,7 @@ export async function GET(request, context) {
     const { id } = await context.params;
     const orderId = parseInt(id, 10);
     const db = Database.getInstance();
+    await assertCurrentBusinessDayRecord(db, 'orders', orderId);
     await ensureOrderColumns(db);
     const { workspace, totals } = await buildProforma(db, orderId);
     return NextResponse.json({ success: true, proforma: { ...workspace, totals } });

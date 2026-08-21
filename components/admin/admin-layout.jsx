@@ -8,10 +8,11 @@ import {
   Building2, ChevronDown, Ruler, Layers, TrendingUp, Activity,
   BookOpen, ScrollText, Coins, Landmark, CreditCard, ArrowRightLeft, Undo2, Receipt, Gauge, ClipboardCheck,
   BarChart3, Globe, ReceiptText, CalendarClock, BellRing, Calendar,
-  PiggyBank, ShieldCheck, WalletCards
+  PiggyBank, ShieldCheck, WalletCards, Bike, BadgeCheck, CalendarDays
 } from 'lucide-react';
 import LogoutButton from '@/components/ui/logout-button';
 import { isNavHidden } from '@/lib/deployment';
+import { RESTAURANT } from '@/lib/restaurant-info.js';
 
 function readPanelAuthSync() {
   if (typeof window === 'undefined') return false;
@@ -46,6 +47,16 @@ function readNavScrollSync() {
     return 0;
   }
 }
+
+// Static, literal Tailwind classes (never templated) so the JIT compiler keeps them.
+const NAV_TINTS = {
+  blue: { bg: 'bg-blue-50/70', header: 'text-blue-700', activeBg: 'bg-blue-100', activeBorder: 'border-blue-600', hover: 'hover:bg-blue-100/70' },
+  sky: { bg: 'bg-sky-50/70', header: 'text-sky-700', activeBg: 'bg-sky-100', activeBorder: 'border-sky-600', hover: 'hover:bg-sky-100/70' },
+  violet: { bg: 'bg-violet-50/70', header: 'text-violet-700', activeBg: 'bg-violet-100', activeBorder: 'border-violet-600', hover: 'hover:bg-violet-100/70' },
+  emerald: { bg: 'bg-emerald-50/70', header: 'text-emerald-700', activeBg: 'bg-emerald-100', activeBorder: 'border-emerald-600', hover: 'hover:bg-emerald-100/70' },
+  indigo: { bg: 'bg-indigo-50/70', header: 'text-indigo-700', activeBg: 'bg-indigo-100', activeBorder: 'border-indigo-600', hover: 'hover:bg-indigo-100/70' },
+  pink: { bg: 'bg-pink-50/70', header: 'text-pink-700', activeBg: 'bg-pink-100', activeBorder: 'border-pink-600', hover: 'hover:bg-pink-100/70' },
+};
 
 export default function AdminLayout({ children }) {
   const router = useRouter();
@@ -317,22 +328,10 @@ export default function AdminLayout({ children }) {
     { icon: Receipt, label: 'POS', href: '/admin/pos', color: 'text-emerald-700' },
     { icon: BarChart3, label: 'Analytics', href: '/admin/analytics', color: 'text-indigo-600' },
     { icon: ScrollText, label: 'Summary', href: '/admin/summary-report', color: 'text-rose-700' },
-    {
-      label: 'Operations',
-      items: [
-        { icon: BellRing, label: 'Waiter Calls', href: '/admin/waiter-requests', color: 'text-amber-700', badge: waiterCallsBadge },
-        { icon: Inbox, label: 'Host desk', href: '/admin/leads', color: 'text-amber-600', badge: leadsBadge },
-        { icon: Inbox, label: 'Online Orders', href: '/admin/orders/online', color: 'text-amber-600', badge: ordersBadge },
-        { icon: ShoppingCart, label: 'Orders', href: '/admin/orders', color: 'text-orange-600' },
-        { icon: ReceiptText, label: 'Bills', href: '/admin/bills', color: 'text-emerald-600' },
-        { icon: ChefHat, label: 'KOT', href: '/admin/kot', color: 'text-amber-600' },
-        { icon: LayoutGrid, label: 'Tables', href: '/admin/tables', color: 'text-cyan-600' },
-        { icon: Layers, label: 'Table Management', href: '/admin/table-management', color: 'text-sky-600' },
-        { icon: Activity, label: 'Kitchen Analytics', href: '/admin/kitchen-analytics', color: 'text-orange-600' },
-      ],
-    },
+    { icon: FileText, label: 'Reports', href: '/admin/reports', color: 'text-purple-600' },
     {
       label: 'Menu',
+      tint: 'blue',
       items: [
         { icon: Package, label: 'Menu', href: '/admin/products', color: 'text-blue-600' },
         { icon: FolderOpen, label: 'Categories', href: '/admin/categories', color: 'text-purple-600' },
@@ -340,38 +339,50 @@ export default function AdminLayout({ children }) {
       ],
     },
     {
-      label: 'Inventory',
+      label: 'Operations',
+      tint: 'sky',
       items: [
-        { icon: Gauge, label: 'Inventory Dashboard', href: '/admin/inventory/dashboard', color: 'text-indigo-700' },
+        { icon: LayoutGrid, label: 'Tables', href: '/admin/tables', color: 'text-cyan-600' },
+        { icon: ReceiptText, label: 'Bills', href: '/admin/bills', color: 'text-emerald-600' },
+        { icon: ChefHat, label: 'KOT', href: '/admin/kot', color: 'text-amber-600' },
+        { icon: ShoppingCart, label: 'Orders', href: '/admin/orders', color: 'text-orange-600' },
+        { icon: Bike, label: 'Delivery Executives', href: '/admin/delivery', color: 'text-lime-600' },
+        { icon: BellRing, label: 'Waiter Calls', href: '/admin/waiter-requests', color: 'text-amber-700', badge: waiterCallsBadge },
+        { icon: Inbox, label: 'Host desk', href: '/admin/leads', color: 'text-amber-600', badge: leadsBadge },
+        { icon: Inbox, label: 'Online Orders', href: '/admin/orders/online', color: 'text-amber-600', badge: ordersBadge },
+        { icon: Layers, label: 'Table Management', href: '/admin/table-management', color: 'text-sky-600' },
+        { icon: Activity, label: 'Kitchen Analytics', href: '/admin/kitchen-analytics', color: 'text-orange-600' },
+      ],
+    },
+    { icon: Users, label: 'Customers', href: '/admin/customers', color: 'text-pink-600' },
+    { icon: Receipt, label: 'Customer Ledger', href: '/admin/accounts-receivable', color: 'text-teal-700' },
+    { icon: Receipt, label: 'Supplier Ledger', href: '/admin/accounts-payable', color: 'text-orange-700' },
+    {
+      label: 'Inventory',
+      tint: 'violet',
+      items: [
+        { icon: Gauge, label: 'Inventory Report', href: '/admin/inventory/dashboard', color: 'text-indigo-700' },
         { icon: Warehouse, label: 'Inventory', href: '/admin/inventory', color: 'text-indigo-600' },
+        { icon: Truck, label: 'Purchases', href: '/admin/purchases', color: 'text-teal-600' },
         { icon: FolderOpen, label: 'Inventory Categories', href: '/admin/inventory-categories', color: 'text-violet-600' },
         { icon: Ruler, label: 'Unit Conversion', href: '/admin/unit-conversion', color: 'text-sky-600' },
-        { icon: Truck, label: 'Purchases', href: '/admin/purchases', color: 'text-teal-600' },
         { icon: Building2, label: 'Suppliers', href: '/admin/suppliers', color: 'text-slate-600' },
         { icon: Trash, label: 'Wastage', href: '/admin/wastage', color: 'text-red-600' },
       ],
     },
     {
-      label: 'People',
-      items: [
-        { icon: Users, label: 'Employees', href: '/admin/employees', color: 'text-green-600' },
-        { icon: WalletCards, label: 'Salary & Advances', href: '/admin/payroll', color: 'text-emerald-700' },
-        { icon: TrendingUp, label: 'Employee Performance', href: '/admin/employee-performance', color: 'text-lime-600' },
-        { icon: Users, label: 'Customers', href: '/admin/customers', color: 'text-pink-600' },
-      ],
-    },
-    {
       label: 'Finance',
+      tint: 'emerald',
       items: [
         { icon: Wallet, label: 'Expenses', href: '/admin/expenses', color: 'text-emerald-600' },
         { icon: PiggyBank, label: 'Savings & Deposits', href: '/admin/savings', color: 'text-sky-700' },
         { icon: FolderOpen, label: 'Expense Categories', href: '/admin/expense-categories', color: 'text-emerald-700' },
         { icon: ArrowRightLeft, label: 'Cash Exchange', href: '/admin/cash-exchange', color: 'text-amber-600' },
-        { icon: FileText, label: 'Reports', href: '/admin/reports', color: 'text-purple-600' },
       ],
     },
     {
       label: 'Accounting',
+      tint: 'indigo',
       items: [
         { icon: CalendarClock, label: 'Opening & Closing', href: '/admin/business-days', color: 'text-emerald-700' },
         { icon: Gauge, label: 'Finance Dashboard', href: '/admin/finance-dashboard', color: 'text-gray-900' },
@@ -383,10 +394,21 @@ export default function AdminLayout({ children }) {
         { icon: Wallet, label: 'Cash Drawer', href: '/admin/cash-drawer', color: 'text-orange-600' },
         { icon: Landmark, label: 'Bank', href: '/admin/bank', color: 'text-teal-600' },
         { icon: CreditCard, label: 'Settlements', href: '/admin/settlements', color: 'text-rose-600' },
-        { icon: Receipt, label: 'Accounts Receivable', href: '/admin/accounts-receivable', color: 'text-teal-700' },
-        { icon: Receipt, label: 'Accounts Payable', href: '/admin/accounts-payable', color: 'text-orange-700' },
         { icon: FileText, label: 'Financial Reports', href: '/admin/financial-reports', color: 'text-indigo-700' },
         { icon: Undo2, label: 'Corrections', href: '/admin/corrections', color: 'text-amber-700' },
+      ],
+    },
+    {
+      label: 'HRM',
+      tint: 'emerald',
+      items: [
+        { icon: Building2, label: 'Departments', href: '/admin/departments', color: 'text-emerald-700' },
+        { icon: BadgeCheck, label: 'Designations', href: '/admin/designations', color: 'text-teal-700' },
+        { icon: Users, label: 'Staff', href: '/admin/staff', color: 'text-green-700' },
+        { icon: ClipboardCheck, label: 'Attendance', href: '/admin/attendance', color: 'text-cyan-700' },
+        { icon: WalletCards, label: 'Payroll', href: '/admin/payroll', color: 'text-emerald-700' },
+        { icon: CalendarDays, label: 'Holidays', href: '/admin/holidays', color: 'text-violet-700' },
+        { icon: TrendingUp, label: 'Staff Performance', href: '/admin/employee-performance', color: 'text-lime-700' },
       ],
     },
     { icon: Globe, label: 'Website CMS', href: '/admin/cms', color: 'text-sky-600' },
@@ -395,38 +417,74 @@ export default function AdminLayout({ children }) {
   ];
 
   const cashierNavGroups = [
-    { icon: Receipt, label: 'POS', href: '/cashier/pos', color: 'text-emerald-700' },
-    { icon: LayoutDashboard, label: 'Order Desk', href: '/cashier', color: 'text-gray-700' },
+    { icon: Receipt, label: 'POS', href: '/cashier/pos', color: 'text-emerald-700', requiredPermission: 'cashier.pos' },
+    { icon: LayoutDashboard, label: 'Order Desk', href: '/cashier', color: 'text-gray-700', requiredPermission: 'cashier.order_desk' },
+    { icon: Gauge, label: 'Dashboard', href: '/cashier/dashboard', color: 'text-blue-600', requiredPermission: 'cashier.dashboard' },
+    { icon: FileText, label: 'Reports', href: '/cashier/reports', color: 'text-purple-600', requiredPermission: 'cashier.reports' },
+    { icon: Users, label: 'Customers', href: '/cashier/customers', color: 'text-pink-600', requiredPermission: 'cashier.customers' },
+    { icon: Receipt, label: 'Customer Ledger', href: '/cashier/accounts-receivable', color: 'text-teal-700', requiredPermission: 'cashier.customer_ledger' },
+    { icon: Receipt, label: 'Supplier Ledger', href: '/cashier/accounts-payable', color: 'text-orange-700', requiredPermission: 'cashier.supplier_ledger' },
     {
-      label: 'Operations',
+      label: 'Menu',
+      tint: 'blue',
       items: [
-        { icon: BellRing, label: 'Waiter Calls', href: '/cashier/waiter-requests', color: 'text-amber-700', badge: waiterCallsBadge },
-        { icon: Inbox, label: 'Online Orders', href: '/cashier/online-orders', color: 'text-amber-600', badge: ordersBadge },
-        { icon: Calendar, label: 'Reservations', href: '/cashier/reservations', color: 'text-violet-600' },
-        { icon: ReceiptText, label: 'Bills', href: '/cashier/bills', color: 'text-emerald-600' },
-        { icon: ChefHat, label: 'KOT History', href: '/cashier/kots', color: 'text-orange-600' },
-        { icon: CreditCard, label: 'Payments', href: '/cashier/payment-history', color: 'text-blue-600' },
+        { icon: Package, label: 'Menu Items', href: '/cashier/products', color: 'text-blue-600', requiredPermission: 'cashier.menu_items' },
+        { icon: FolderOpen, label: 'Categories', href: '/cashier/categories', color: 'text-purple-600', requiredPermission: 'cashier.categories' },
+        { icon: ChefHat, label: 'Recipes', href: '/cashier/recipes', color: 'text-rose-600', requiredPermission: 'cashier.recipes' },
       ],
     },
     {
-      label: 'Records',
+      label: 'Operations',
+      tint: 'sky',
       items: [
-        { icon: Users, label: 'Customers', href: '/cashier/customers', color: 'text-pink-600' },
-        { icon: Warehouse, label: 'Inventory', href: '/cashier/inventory', color: 'text-indigo-600' },
-        { icon: Truck, label: 'Purchases', href: '/cashier/purchases', color: 'text-teal-600', requiredPermission: 'purchases.view' },
-        { icon: Building2, label: 'Suppliers', href: '/cashier/suppliers', color: 'text-slate-600', requiredPermission: 'suppliers.view' },
-        { icon: Trash, label: 'Wastage', href: '/cashier/wastage', color: 'text-red-600' },
-        { icon: WalletCards, label: 'Salary & Advances', href: '/cashier/payroll', color: 'text-emerald-700', requiredPermission: 'payroll.view' },
+        { icon: BellRing, label: 'Waiter Calls', href: '/cashier/waiter-requests', color: 'text-amber-700', badge: waiterCallsBadge, requiredPermission: 'cashier.waiter_calls' },
+        { icon: Inbox, label: 'Online Orders', href: '/cashier/online-orders', color: 'text-amber-600', badge: ordersBadge, requiredPermission: 'cashier.online_orders' },
+        { icon: Calendar, label: 'Reservations', href: '/cashier/reservations', color: 'text-violet-600', requiredPermission: 'cashier.reservations' },
+        { icon: ReceiptText, label: 'Bills', href: '/cashier/bills', color: 'text-emerald-600', requiredPermission: 'cashier.bills' },
+        { icon: ChefHat, label: 'KOT History', href: '/cashier/kots', color: 'text-orange-600', requiredPermission: 'cashier.kot_history' },
+        { icon: CreditCard, label: 'Payments', href: '/cashier/payment-history', color: 'text-blue-600', requiredPermission: 'cashier.payments' },
+        { icon: Bike, label: 'Delivery Executives', href: '/cashier/delivery', color: 'text-lime-700', requiredPermission: 'cashier.delivery_executives' },
+      ],
+    },
+    {
+      label: 'Inventory',
+      tint: 'violet',
+      items: [
+        { icon: Gauge, label: 'Inventory Dashboard', href: '/cashier/inventory/dashboard', color: 'text-indigo-700', requiredPermission: 'cashier.inventory_dashboard' },
+        { icon: Warehouse, label: 'All Inventory', href: '/cashier/inventory', color: 'text-indigo-600', requiredPermission: 'cashier.inventory' },
+        { icon: FolderOpen, label: 'Inventory Categories', href: '/cashier/inventory-categories', color: 'text-violet-600', requiredPermission: 'cashier.inventory_categories' },
+        { icon: Ruler, label: 'Unit Conversion', href: '/cashier/unit-conversion', color: 'text-sky-600', requiredPermission: 'cashier.unit_conversion' },
+        { icon: Truck, label: 'Purchases', href: '/cashier/purchases', color: 'text-teal-600', requiredPermission: 'cashier.purchases' },
+        { icon: Building2, label: 'Suppliers', href: '/cashier/suppliers', color: 'text-slate-600', requiredPermission: 'cashier.suppliers' },
+        { icon: Trash, label: 'Wastage', href: '/cashier/wastage', color: 'text-red-600', requiredPermission: 'cashier.wastage' },
       ],
     },
     {
       label: 'Cash & Credit',
+      tint: 'emerald',
       items: [
-        { icon: Wallet, label: 'Expenses', href: '/cashier/expenses', color: 'text-emerald-600' },
-        { icon: ArrowRightLeft, label: 'Cash Exchange', href: '/cashier/cash-exchange', color: 'text-amber-600' },
-        { icon: Receipt, label: 'Receivables', href: '/cashier/accounts-receivable', color: 'text-teal-700' },
-        { icon: Receipt, label: 'Payables', href: '/cashier/accounts-payable', color: 'text-orange-700' },
-        { icon: CalendarClock, label: 'Opening & Closing', href: '/cashier/business-days', color: 'text-gray-700' },
+        { icon: Wallet, label: 'Expenses', href: '/cashier/expenses', color: 'text-emerald-600', requiredPermission: 'cashier.expenses' },
+        { icon: PiggyBank, label: 'Savings & Deposits', href: '/cashier/savings', color: 'text-sky-700', requiredPermission: 'cashier.savings' },
+        { icon: ArrowRightLeft, label: 'Cash Exchange', href: '/cashier/cash-exchange', color: 'text-amber-600', requiredPermission: 'cashier.cash_exchange' },
+        { icon: Wallet, label: 'Cash Drawer', href: '/cashier/cash-drawer', color: 'text-orange-600', requiredPermission: 'cashier.cash_drawer' },
+        { icon: CalendarClock, label: 'Opening & Closing', href: '/cashier/business-days', color: 'text-gray-700', requiredPermission: 'cashier.business_days' },
+        { icon: WalletCards, label: 'Salary & Advances', href: '/cashier/payroll', color: 'text-emerald-700', requiredPermission: 'cashier.payroll' },
+      ],
+    },
+    {
+      label: 'Accounting',
+      tint: 'indigo',
+      items: [
+        { icon: Gauge, label: 'Finance Dashboard', href: '/cashier/finance-dashboard', color: 'text-gray-900', requiredPermission: 'cashier.finance_dashboard' },
+        { icon: BookOpen, label: 'Chart of Accounts', href: '/cashier/chart-of-accounts', color: 'text-indigo-600', requiredPermission: 'cashier.chart_of_accounts' },
+        { icon: ScrollText, label: 'General Ledger', href: '/cashier/general-ledger', color: 'text-slate-600', requiredPermission: 'cashier.general_ledger' },
+        { icon: Coins, label: 'Cash Book', href: '/cashier/cash-book', color: 'text-yellow-600', requiredPermission: 'cashier.cash_book' },
+        { icon: Landmark, label: 'Bank Book', href: '/cashier/bank-book', color: 'text-blue-600', requiredPermission: 'cashier.bank_book' },
+        { icon: ClipboardCheck, label: 'Bank Reconciliation', href: '/cashier/bank-reconciliation', color: 'text-cyan-700', requiredPermission: 'cashier.bank_reconciliation' },
+        { icon: Landmark, label: 'Bank', href: '/cashier/bank', color: 'text-teal-600', requiredPermission: 'cashier.bank' },
+        { icon: CreditCard, label: 'Settlements', href: '/cashier/settlements', color: 'text-rose-600', requiredPermission: 'cashier.settlements' },
+        { icon: FileText, label: 'Financial Reports', href: '/cashier/financial-reports', color: 'text-indigo-700', requiredPermission: 'cashier.financial_reports' },
+        { icon: Undo2, label: 'Corrections', href: '/cashier/corrections', color: 'text-amber-700', requiredPermission: 'cashier.corrections' },
       ],
     },
   ];
@@ -437,7 +495,11 @@ export default function AdminLayout({ children }) {
   // entries and drop any group left empty. Routes still exist for historical data.
   const navGroups = rawNavGroups
     .map((group) => {
-      if (!group.items) return isNavHidden(group.href) ? null : group;
+      if (!group.items) {
+        if (isNavHidden(group.href)) return null;
+        if (isCashierPanel && group.requiredPermission && capabilities?.[group.requiredPermission] !== true) return null;
+        return group;
+      }
       const items = group.items.filter((it) =>
         !isNavHidden(it.href)
         && (!isCashierPanel || !it.requiredPermission || capabilities?.[it.requiredPermission] === true)
@@ -481,7 +543,7 @@ export default function AdminLayout({ children }) {
 
   const showLabels = sidebarOpen || !isDesktop;
 
-  const renderNavButton = (item, topLevel) => {
+  const renderNavButton = (item, topLevel, tint) => {
     const isActive = isActiveHref(item.href);
     return (
       <button
@@ -491,7 +553,9 @@ export default function AdminLayout({ children }) {
         className={`w-full flex items-center ${
           showLabels ? `space-x-3 ${topLevel ? 'px-4' : 'pl-8 pr-4'}` : 'justify-center px-2'
         } py-2.5 rounded-lg text-left relative ${
-          isActive ? 'bg-gray-100 border-l-4 border-gray-800' : 'active:bg-gray-50 hover:bg-gray-50'
+          isActive
+            ? `${tint?.activeBg || 'bg-gray-100'} border-l-4 ${tint?.activeBorder || 'border-gray-800'}`
+            : `active:bg-gray-50 ${tint?.hover || 'hover:bg-gray-50'}`
         }`}
       >
         <item.icon className={`${item.color} ${showLabels ? 'w-5 h-5' : 'w-6 h-6'} flex-shrink-0`} />
@@ -526,7 +590,11 @@ export default function AdminLayout({ children }) {
         >
           {sidebarOpen ? <X size={24} /> : <Menu size={24} />}
         </button>
-        <h2 className="text-base font-bold text-gray-800 pointer-events-none">{isCashierPanel ? 'Cashier Station' : 'Admin Panel'}</h2>
+        <div className="pointer-events-none flex min-w-0 items-center gap-2">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={RESTAURANT.logo} alt="" width={36} height={36} className="h-9 w-9 shrink-0 object-contain" />
+          <h2 className="truncate text-base font-bold text-gray-800">{isCashierPanel ? 'Cashier Station' : 'Admin Panel'}</h2>
+        </div>
         <div className="h-12 w-12" aria-hidden />
       </div>
 
@@ -547,7 +615,13 @@ export default function AdminLayout({ children }) {
         }`}
       >
         <div className="p-4 border-b border-gray-200 flex items-center justify-between flex-shrink-0 gap-2 pt-[max(1rem,env(safe-area-inset-top))] lg:pt-4">
-          {showLabels && <h2 className="text-xl font-bold text-gray-800 truncate">{isCashierPanel ? 'Cashier Station' : 'Admin Panel'}</h2>}
+          {showLabels && (
+            <div className="flex min-w-0 items-center gap-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={RESTAURANT.logo} alt="" width={44} height={44} className="h-11 w-11 shrink-0 object-contain" />
+              <h2 className="truncate text-lg font-bold text-gray-800">{isCashierPanel ? 'Cashier Station' : 'Admin Panel'}</h2>
+            </div>
+          )}
           <button
             type="button"
             onClick={toggleSidebar}
@@ -577,12 +651,13 @@ export default function AdminLayout({ children }) {
                 const hasActive = group.items.some((it) => isActiveHref(it.href));
                 const expanded = openGroups[group.label] ?? hasActive;
                 const groupBadge = group.items.reduce((n, it) => n + (it.badge || 0), 0);
+                const tint = NAV_TINTS[group.tint];
                 return (
-                  <div key={group.label}>
+                  <div key={group.label} className={`rounded-xl ${tint?.bg || ''}`}>
                     <button
                       type="button"
                       onClick={() => toggleGroup(group.label)}
-                      className="w-full flex items-center gap-2 px-4 py-2 rounded-lg text-left text-xs font-semibold uppercase tracking-wide text-gray-500 hover:bg-gray-50"
+                      className={`w-full flex items-center gap-2 px-4 py-2 rounded-lg text-left text-xs font-semibold uppercase tracking-wide ${tint?.header || 'text-gray-500'} ${tint?.hover || 'hover:bg-gray-50'}`}
                     >
                       <span className="flex-1">{group.label}</span>
                       {!expanded && groupBadge > 0 && (
@@ -595,8 +670,8 @@ export default function AdminLayout({ children }) {
                       />
                     </button>
                     {expanded && (
-                      <div className="mt-1 space-y-1">
-                        {group.items.map((item) => renderNavButton(item, false))}
+                      <div className="mt-1 space-y-1 pb-1">
+                        {group.items.map((item) => renderNavButton(item, false, tint))}
                       </div>
                     )}
                   </div>

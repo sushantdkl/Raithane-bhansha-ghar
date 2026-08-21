@@ -111,7 +111,7 @@ test('a KOT with a still-active item is left alone (only the empty one gets auto
   assert.equal(order.status, 'preparing'); // still cooking the Coke
 });
 
-test('existing orders and KOTs remain resolvable after midnight even when the store session is closed', async () => {
+test('existing orders and KOTs remain frozen after the store session is closed', async () => {
   const { orderId, kotId } = await makeOrderWithSentItem('KT-4');
   await db.run('UPDATE business_days SET business_date = ? WHERE id = ?', ['1999-12-31', businessDayId]);
   await db.run("UPDATE business_day_sessions SET status = 'closed', closed_at = CURRENT_TIMESTAMP WHERE business_day_id = ?", [businessDayId]);
@@ -120,8 +120,11 @@ test('existing orders and KOTs remain resolvable after midnight even when the st
   await db.run('UPDATE orders SET business_day_id = NULL WHERE id = ?', [orderId]);
   assert.equal(await businessDayIdForExistingWork(db, 'orders', orderId), businessDayId);
 
-  await cancelKot(db, { kotId, reason: 'Guests left after midnight', actor: admin });
+  await assert.rejects(
+    cancelKot(db, { kotId, reason: 'Guests left after midnight', actor: admin }),
+    (error) => ['business_day_stale', 'store_session_required'].includes(error?.code)
+  );
   const kot = await db.get('SELECT status, business_day_id FROM kots WHERE id = ?', [kotId]);
-  assert.equal(kot.status, 'cancelled');
+  assert.equal(kot.status, 'pending');
   assert.equal(Number(kot.business_day_id), Number(businessDayId));
 });

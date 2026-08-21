@@ -1,5 +1,6 @@
 import { AuthService } from '@/lib/auth/auth.js';
 import Database from '@/lib/db/index.js';
+import { assertCurrentBusinessDayRecord } from '@/lib/business-days.js';
 
 async function verifyAuth(request) {
   const token = request.headers.get('authorization')?.split(' ')[1];
@@ -35,6 +36,9 @@ export async function PUT(request, context) {
     }
     
     const db = Database.getInstance();
+    const existingItem = await db.get('SELECT order_id FROM order_items WHERE id = ?', [itemId]);
+    if (!existingItem) return Response.json({ error: 'Order item not found.' }, { status: 404 });
+    await assertCurrentBusinessDayRecord(db, 'orders', existingItem.order_id);
     
     // Update item status
     await db.run(`
@@ -61,9 +65,11 @@ export async function PUT(request, context) {
     
   } catch (error) {
     console.error('Update order item status error:', error);
+    const authFail = /authorization|session|token/i.test(error.message || '');
+    const status = authFail ? 401 : (error?.status || 500);
     return Response.json(
-      { error: error.message },
-      { status: error.message.includes('authorization') ? 401 : 500 }
+      { error: error.message, code: error?.code },
+      { status: [400, 403, 404, 409].includes(status) ? status : (authFail ? 401 : 500) }
     );
   }
 }

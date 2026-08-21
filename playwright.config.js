@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * E2E acceptance tests for the Raithane Daure Chulo counter POS + public site.
+ * E2E acceptance tests for the Raithane Daure Chulo POS + public site.
  * Assumes a dev server is already running on PORT (default 3002) against the
  * target database. Start it with:
  *   DATABASE_URL=... npx next dev -p 3002

@@ -1,0 +1,129 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-08-21T20:52:38.1818169Z",
+  "title": "Design System: Raithane Daure Chulo",
+  "extensions": {
+    "colorMeta": {
+      "forest": { "role": "secondary", "displayName": "Loom Forest", "canonical": "#0d3028", "tonalRamp": ["#071612", "#0b241e", "#0d3028", "#215047", "#49746b", "#7aa097", "#b4cbc5", "#edf5f2"] },
+      "forest-deep": { "role": "secondary", "displayName": "Deep Chulo Forest", "canonical": "#08251f", "tonalRamp": ["#04130f", "#061c18", "#08251f", "#1d473e", "#476e65", "#789990", "#b3c7c1", "#edf4f2"] },
+      "charcoal": { "role": "neutral", "displayName": "Charcoal Iron", "canonical": "#151917", "tonalRamp": ["#0b0d0c", "#151917", "#292e2b", "#464c48", "#686f6b", "#929994", "#c2c7c4", "#f0f2f1"] },
+      "mineral": { "role": "neutral", "displayName": "Mineral Wash", "canonical": "#f1f2ed", "tonalRamp": ["#20221e", "#3a3d37", "#5a5e55", "#7e8378", "#a3a89e", "#c8cbc3", "#e2e4dd", "#f6f7f3"] },
+      "paper": { "role": "neutral", "displayName": "Rice Paper", "canonical": "#fafbf7", "tonalRamp": ["#21231f", "#3c3f38", "#5d6158", "#83877d", "#aaaea4", "#ced1ca", "#e8eae4", "#fafbf7"] },
+      "vermilion": { "role": "primary", "displayName": "Hearth Vermilion", "canonical": "#d43b2a", "tonalRamp": ["#3b0c07", "#66150d", "#8e2116", "#b52d20", "#d43b2a", "#e86c5d", "#f3a69d", "#fde5e1"] },
+      "vermilion-dark": { "role": "primary", "displayName": "Banked Ember", "canonical": "#af2d20", "tonalRamp": ["#330b07", "#59140e", "#7b1e15", "#98271b", "#af2d20", "#cf5d50", "#e99e96", "#f9e2df"] },
+      "line": { "role": "neutral", "displayName": "Loom Line", "canonical": "#d7dbd4", "tonalRamp": ["#1c201b", "#353a33", "#535950", "#757c71", "#9aa097", "#bdc2ba", "#d7dbd4", "#f2f4ef"] },
+      "muted": { "role": "neutral", "displayName": "Stone Text", "canonical": "#5d6660", "tonalRamp": ["#101411", "#252b27", "#3e4641", "#5d6660", "#7c867f", "#a0a9a3", "#c8ceca", "#f1f3f2"] },
+      "on-dark": { "role": "neutral", "displayName": "Firelight", "canonical": "#f5f6f1", "tonalRamp": ["#20221e", "#3a3d37", "#5a5e55", "#7f8379", "#a6aaa0", "#cbcec6", "#e6e8e1", "#f8f9f5"] },
+      "on-dark-muted": { "role": "neutral", "displayName": "Ash Text", "canonical": "#b8c2bc", "tonalRamp": ["#17201b", "#2d3932", "#46534c", "#627168", "#819087", "#a1aea7", "#c7ceca", "#f0f3f1"] },
+      "success": { "role": "tertiary", "displayName": "Confirmation Green", "canonical": "#226b4a", "tonalRamp": ["#071d12", "#0d3421", "#164d34", "#226b4a", "#438a68", "#70aa8b", "#add2bf", "#e8f5ee"] },
+      "danger": { "role": "tertiary", "displayName": "Validation Red", "canonical": "#b52d24", "tonalRamp": ["#350a08", "#5c1210", "#811d19", "#a12720", "#b52d24", "#d75e55", "#eca29b", "#fae3e0"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Section and subpage headings." },
+      "hero": { "displayName": "Hero", "purpose": "Restaurant name in the first viewport." },
+      "body": { "displayName": "Body", "purpose": "Narrative, service, and transactional copy." },
+      "label": { "displayName": "Label", "purpose": "Navigation, controls, prices, and metadata." },
+      "devanagari": { "displayName": "Devanagari", "purpose": "Nepali-language hero and identity text with script-specific metrics." }
+    },
+    "shadows": [
+      { "name": "fold-leaf", "value": "-24px 0 44px rgb(0 0 0 / .38)", "purpose": "Describes the hinged edge of the hero image." },
+      { "name": "woven-seam", "value": "-8px 0 26px rgb(0 0 0 / .18), 8px 0 26px rgb(0 0 0 / .22)", "purpose": "Keeps the drag seam legible over both hero fields." },
+      { "name": "story-lift", "value": "0 32px 80px rgb(13 48 40 / .18)", "purpose": "Ambient lift for the chulo story image." }
+    ],
+    "motion": [
+      { "name": "ease-expressive", "value": "cubic-bezier(.16,1,.3,1)", "purpose": "Reveal, fold-control, and photographic hover movement." },
+      { "name": "control", "value": "180ms", "purpose": "Buttons, links, focus affordances, and tactile active feedback." },
+      { "name": "reveal", "value": "700ms", "purpose": "Single orchestrated opacity and 20–22px rise for page hierarchy." }
+    ],
+    "breakpoints": [
+      { "name": "nav-collapse", "value": "1023px" },
+      { "name": "mobile", "value": "767px" },
+      { "name": "compact-mobile", "value": "430px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The main ordering or directional action on light and dark fields.",
+      "html": "<button class=\"ds-btn-primary\">Order online</button>",
+      "css": ".ds-btn-primary { min-height:48px; display:inline-flex; align-items:center; justify-content:center; border:1px solid transparent; border-radius:.7rem; padding:.75rem 1.12rem; background:var(--rd-vermilion,#d43b2a); color:#fff; font:750 .9rem/1 Manrope,ui-sans-serif,sans-serif; transition:transform 180ms cubic-bezier(.16,1,.3,1),background-color 180ms ease; } .ds-btn-primary:hover { background:var(--rd-vermilion-dark,#af2d20); } .ds-btn-primary:active { transform:translateY(1px) scale(.985); } .ds-btn-primary:focus-visible { outline:3px solid var(--rd-vermilion,#d43b2a); outline-offset:3px; }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "A secondary action that preserves the surrounding tonal field.",
+      "html": "<button class=\"ds-btn-outline\">Get directions</button>",
+      "css": ".ds-btn-outline { min-height:48px; display:inline-flex; align-items:center; justify-content:center; border:1px solid currentColor; border-radius:.7rem; padding:.75rem 1.12rem; background:transparent; color:var(--rd-forest-deep,#08251f); font:750 .9rem/1 Manrope,ui-sans-serif,sans-serif; transition:transform 180ms cubic-bezier(.16,1,.3,1),background-color 180ms ease; } .ds-btn-outline:hover { background:color-mix(in srgb,var(--rd-forest,#0d3028) 7%,transparent); } .ds-btn-outline:active { transform:translateY(1px) scale(.985); } .ds-btn-outline:focus-visible { outline:3px solid var(--rd-vermilion,#d43b2a); outline-offset:3px; }"
+    },
+    {
+      "name": "Navigation Link",
+      "kind": "nav",
+      "description": "A compact dark-bar route link with a woven-red active trace.",
+      "html": "<a class=\"ds-nav-link\" aria-current=\"page\" href=\"#\">Menu</a>",
+      "css": ".ds-nav-link { position:relative; display:inline-block; padding:.75rem .84rem; color:var(--rd-on-dark-muted,#b8c2bc); background:var(--rd-forest-deep,#08251f); font:600 .86rem/1 Manrope,ui-sans-serif,sans-serif; text-decoration:none; } .ds-nav-link::after { content:''; position:absolute; left:.84rem; right:.84rem; bottom:.38rem; height:2px; background:var(--rd-vermilion,#d43b2a); transform:scaleX(0); transform-origin:left; transition:transform 220ms cubic-bezier(.16,1,.3,1); } .ds-nav-link:hover,.ds-nav-link[aria-current='page'] { color:var(--rd-on-dark,#f5f6f1); } .ds-nav-link[aria-current='page']::after { transform:scaleX(1); } .ds-nav-link:focus-visible { outline:3px solid var(--rd-vermilion,#d43b2a); outline-offset:3px; }"
+    },
+    {
+      "name": "Category Chip",
+      "kind": "chip",
+      "refersTo": "chip-selected",
+      "description": "A menu filter with explicit selected and unselected states.",
+      "html": "<button class=\"ds-chip\" aria-pressed=\"true\">Thali</button>",
+      "css": ".ds-chip { min-height:44px; border:1px solid var(--rd-line,#d7dbd4); border-radius:9999px; padding:.375rem .875rem; background:var(--rd-paper,#fafbf7); color:var(--rd-charcoal,#151917); font:500 .875rem/1 Manrope,ui-sans-serif,sans-serif; transition:background-color 180ms ease,color 180ms ease,border-color 180ms ease; } .ds-chip[aria-pressed='true'] { border-color:var(--rd-vermilion,#d43b2a); background:var(--rd-vermilion,#d43b2a); color:#fff; } .ds-chip:hover { border-color:var(--rd-vermilion,#d43b2a); } .ds-chip:focus-visible { outline:3px solid var(--rd-vermilion,#d43b2a); outline-offset:3px; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "The shared search and checkout field treatment.",
+      "html": "<input class=\"ds-field\" placeholder=\"Search dishes…\" />",
+      "css": ".ds-field { min-height:44px; width:100%; border:2px solid var(--rd-line,#d7dbd4); border-radius:.7rem; padding:.5rem .75rem; background:var(--rd-paper,#fafbf7); color:var(--rd-charcoal,#151917); font:400 1rem/1.4 Manrope,ui-sans-serif,sans-serif; transition:border-color 180ms ease; } .ds-field:hover { border-color:var(--rd-muted,#5d6660); } .ds-field:focus-visible { outline:3px solid var(--rd-vermilion,#d43b2a); outline-offset:3px; } .ds-field[aria-invalid='true'] { border-color:var(--dsp-danger,#b52d24); }"
+    },
+    {
+      "name": "Menu Card",
+      "kind": "card",
+      "description": "A high-scan dish card with a border-defined paper surface and direct add action.",
+      "html": "<article class=\"ds-menu-card\"><div class=\"ds-menu-image\">Dish photograph</div><div class=\"ds-menu-copy\"><strong>Mutton Sekuwa</strong><span>Rs 480</span><button>Add</button></div></article>",
+      "css": ".ds-menu-card { width:280px; overflow:hidden; border:1px solid var(--rd-line,#d7dbd4); border-radius:1rem; background:var(--rd-paper,#fafbf7); color:var(--rd-charcoal,#151917); font-family:Manrope,ui-sans-serif,sans-serif; transition:box-shadow 180ms ease; } .ds-menu-card:hover { box-shadow:0 4px 12px rgb(8 37 31 / .12); } .ds-menu-image { aspect-ratio:4/3; display:grid; place-items:center; background:var(--rd-forest-deep,#08251f); color:var(--rd-on-dark-muted,#b8c2bc); } .ds-menu-copy { display:grid; grid-template-columns:1fr auto; gap:.75rem; align-items:center; padding:1rem; } .ds-menu-copy strong { font:700 1rem/1.2 Archivo,ui-sans-serif,sans-serif; } .ds-menu-copy span { color:var(--rd-vermilion,#d43b2a); font-weight:700; } .ds-menu-copy button { grid-column:1/-1; justify-self:start; border:0; border-radius:.7rem; padding:.5rem .75rem; background:var(--rd-vermilion,#d43b2a); color:#fff; font-weight:600; } .ds-menu-copy button:hover { background:var(--rd-vermilion-dark,#af2d20); } .ds-menu-copy button:focus-visible { outline:3px solid var(--rd-vermilion,#d43b2a); outline-offset:3px; }"
+    },
+    {
+      "name": "Woven Fold Control",
+      "kind": "custom",
+      "description": "The hero's accessible structural hinge and signature woven geometry.",
+      "html": "<button class=\"ds-woven-fold\" role=\"slider\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"0\" aria-label=\"Unfold the food image\"><span><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4\"/></svg></span></button>",
+      "css": ".ds-woven-fold { width:12px; height:260px; padding:0; border:0; border-radius:0; cursor:ew-resize; background-color:var(--rd-mineral,#f1f2ed); background-image:repeating-linear-gradient(0deg,transparent 0 7px,var(--rd-vermilion,#d43b2a) 7px 10px,transparent 10px 16px),repeating-linear-gradient(90deg,var(--rd-forest,#0d3028) 0 3px,transparent 3px 7px); box-shadow:-8px 0 26px rgb(0 0 0 / .18),8px 0 26px rgb(0 0 0 / .22); } .ds-woven-fold span { display:grid; place-items:center; width:44px; height:54px; margin-left:-16px; border:2px solid var(--rd-mineral,#f1f2ed); border-radius:.7rem; background:var(--rd-forest-deep,#08251f); color:var(--rd-on-dark,#f5f6f1); transition:transform 180ms cubic-bezier(.16,1,.3,1),background-color 180ms ease; } .ds-woven-fold svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; } .ds-woven-fold:hover span,.ds-woven-fold:focus-visible span { background:var(--rd-vermilion,#d43b2a); transform:scale(1.08); } .ds-woven-fold:focus-visible { outline:3px solid var(--rd-vermilion,#d43b2a); outline-offset:3px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Modern Dhaka Table",
+    "overview": "Raithane Daure Chulo pairs the precision of a contemporary editorial layout with the material warmth of Nepali food, fire, brass, and woven cloth. Deep forest and charcoal establish gravity; mineral whites keep long pages breathable; vermilion appears as a deliberate action and seam color.\n\nThe visual story moves from food to chulo to menu and practical action. Woven geometry is structural: it joins fields, marks transitions, and becomes an operable hinge rather than wallpaper.",
+    "keyCharacteristics": [
+      "Food-led photography with dark, restrained copy rails.",
+      "Asymmetric 12-column compositions and generous section rhythm.",
+      "Compact rectangular controls with clear focus and active states.",
+      "Restrained three-dimensional motion with complete reduced-motion and mobile fallbacks."
+    ],
+    "rules": [
+      { "name": "The One Ember Rule", "body": "Vermilion identifies action or a narrow structural accent; it does not become a decorative background pattern.", "section": "colors" },
+      { "name": "The Tonal Field Rule", "body": "Separate major regions with forest, charcoal, mineral, paper, or photography before reaching for shadows.", "section": "colors" },
+      { "name": "The Script Metrics Rule", "body": "Devanagari always uses the dedicated font and relaxed line-height; never apply Archivo's negative tracking to it.", "section": "typography" },
+      { "name": "The Food → Fire → Action Rule", "body": "Page hierarchy should first establish appetite, then explain the chulo identity, then expose menu, directions, contact, or ordering actions.", "section": "layout" },
+      { "name": "The Protected Rail Rule", "body": "The desktop hero holds a 56% closed image page plus a 10% folding leaf inside a 66% image field, leaving a protected 34% copy rail. This signature ratio belongs to the hero, not every split layout.", "section": "layout" },
+      { "name": "The Physical Cause Rule", "body": "A shadow must communicate folding, floating, or intentional image lift; ordinary cards remain border-defined.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do use real food and chulo photography as the dominant visual material.",
+      "Do use woven geometry as a seam, hinge, or transition between meaningful fields.",
+      "Do keep navigation, controls, and checkout states keyboard accessible with visible focus.",
+      "Do preserve single-column mobile flow, persistent ordering access, and reduced-motion behavior."
+    ],
+    "donts": [
+      "Don't turn Dhaka motifs into wallpaper, borders around every card, or ornamental filler.",
+      "Don't add shadows to ordinary cards; use borders and tonal contrast first.",
+      "Don't use vermilion for large passive surfaces except the established visit/action band.",
+      "Don't clip display text, force the desktop fold onto mobile, or hide information behind motion."
+    ]
+  }
+}

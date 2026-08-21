@@ -16,7 +16,7 @@ export async function middleware(request) {
     return NextResponse.redirect(new URL(PRIMARY_ROUTE, request.url));
   }
 
-  // Public landing is a normal Next route: app/(public)/page.jsx.
+  // The public landing is served by the route-group page at app/(public)/page.jsx.
   const response = NextResponse.next();
 
   response.headers.set('X-Content-Type-Options', 'nosniff');

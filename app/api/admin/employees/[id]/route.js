@@ -3,11 +3,15 @@ import Database from '@/lib/db/index';
 import bcrypt from 'bcryptjs';
 import { getPrimaryAdminId, isPrimaryAdmin } from '@/lib/employees.js';
 import { requireAuth, handleRouteError } from '@/lib/api-guard.js';
+import { ensureHrmSchema, validateStaffAssignment } from '@/lib/hrm.js';
 
 function employeeSelect(id) {
   return [
-    `SELECT id, username, full_name, role, email, phone, is_active, created_at
-     FROM users WHERE id = ?`,
+    `SELECT u.id, u.username, u.full_name, u.role, u.email, u.phone, u.is_active, u.created_at,
+            u.salary, u.hire_date, u.position, u.department_id, u.designation_id,
+            d.name AS department_name, g.name AS designation_name
+     FROM users u LEFT JOIN hr_departments d ON d.id=u.department_id
+     LEFT JOIN hr_designations g ON g.id=u.designation_id WHERE u.id = ?`,
     [id],
   ];
 }
@@ -20,6 +24,7 @@ export async function PUT(request, { params }) {
     const { id } = await params;
     const data = await request.json();
     const db = Database.getInstance();
+    await ensureHrmSchema(db);
 
     const existingUser = await db.get('SELECT * FROM users WHERE id = ?', [id]);
     if (!existingUser) {
@@ -61,13 +66,23 @@ export async function PUT(request, { params }) {
     const isActive = data.is_active === undefined
       ? existingUser.is_active
       : (data.is_active ? 1 : 0);
+    const assignment = await validateStaffAssignment(
+      db,
+      data.department_id === undefined ? existingUser.department_id : data.department_id,
+      data.designation_id === undefined ? existingUser.designation_id : data.designation_id,
+      { departmentId: existingUser.department_id, designationId: existingUser.designation_id }
+    );
+    const salary = data.salary === undefined ? existingUser.salary : (data.salary === '' || data.salary == null ? null : Number(data.salary));
+    const hireDate = data.hire_date === undefined ? existingUser.hire_date : (data.hire_date || null);
+    const position = data.position === undefined ? existingUser.position : (data.position || null);
 
     if (data.pin) {
       const hashedPassword = bcrypt.hashSync(String(data.pin), 10);
       await db.run(
         `UPDATE users
          SET username = ?, full_name = ?, role = ?, password_hash = ?,
-             email = ?, phone = ?, is_active = ?
+             email = ?, phone = ?, is_active = ?, salary = ?, hire_date = ?, position = ?,
+             department_id = ?, designation_id = ?
          WHERE id = ?`,
         [
           username,
@@ -77,6 +92,11 @@ export async function PUT(request, { params }) {
           data.email || null,
           data.phone || null,
           isActive,
+          salary,
+          hireDate,
+          position,
+          assignment.departmentId,
+          assignment.designationId,
           id,
         ]
       );
@@ -84,7 +104,8 @@ export async function PUT(request, { params }) {
       await db.run(
         `UPDATE users
          SET username = ?, full_name = ?, role = ?,
-             email = ?, phone = ?, is_active = ?
+             email = ?, phone = ?, is_active = ?, salary = ?, hire_date = ?, position = ?,
+             department_id = ?, designation_id = ?
          WHERE id = ?`,
         [
           username,
@@ -93,6 +114,11 @@ export async function PUT(request, { params }) {
           data.email || null,
           data.phone || null,
           isActive,
+          salary,
+          hireDate,
+          position,
+          assignment.departmentId,
+          assignment.designationId,
           id,
         ]
       );
@@ -107,10 +133,7 @@ export async function PUT(request, { params }) {
     });
   } catch (error) {
     console.error('Update employee error:', error);
-    return NextResponse.json(
-      { error: 'Could not update this employee. Please try again.' },
-      { status: 500 }
-    );
+    return handleRouteError(error, 'Could not update this employee. Please try again.');
   }
 }
 
@@ -122,6 +145,7 @@ export async function PATCH(request, { params }) {
     const { id } = await params;
     const data = await request.json();
     const db = Database.getInstance();
+    await ensureHrmSchema(db);
 
     const existingUser = await db.get('SELECT * FROM users WHERE id = ?', [id]);
     if (!existingUser) {
@@ -191,20 +215,10 @@ export async function DELETE(request, { params }) {
       );
     }
 
-    // Clear FK references first — live DBs often use NO ACTION (not SET NULL/CASCADE)
-    await db.transaction(async () => {
-      try { await db.run('DELETE FROM sessions WHERE user_id = ?', [userId]); } catch { /* table may not exist */ }
-      try { await db.run('DELETE FROM devices WHERE user_id = ?', [userId]); } catch { /* optional */ }
-      try { await db.run('UPDATE tables SET waiter_id = NULL WHERE waiter_id = ?', [userId]); } catch { /* optional */ }
-      try { await db.run('UPDATE orders SET waiter_id = NULL WHERE waiter_id = ?', [userId]); } catch { /* optional */ }
-      try { await db.run('UPDATE bills SET cashier_id = NULL WHERE cashier_id = ?', [userId]); } catch { /* optional */ }
-      try { await db.run('UPDATE kots SET prepared_by = NULL WHERE prepared_by = ?', [userId]); } catch { /* optional */ }
-
-      await db.run('DELETE FROM users WHERE id = ?', [userId]);
-    });
+    await db.run('UPDATE users SET is_active = 0 WHERE id = ?', [userId]);
 
     return NextResponse.json({
-      message: 'Employee deleted successfully.',
+      message: 'Employee deactivated. Their identity and history were preserved.',
     });
   } catch (error) {
     console.error('Delete employee error:', error);
@@ -232,6 +246,7 @@ export async function GET(request, { params }) {
 
     const { id } = await params;
     const db = Database.getInstance();
+    await ensureHrmSchema(db);
     const [sql, args] = employeeSelect(id);
     const employee = await db.get(sql, args);
     if (!employee) {

@@ -1,19 +1,5 @@
 'use client';
 
-/**
- * Public-site motion layer.
- *
- * Three behaviours, all optional enhancements over a layout that already reads
- * correctly with JavaScript off:
- *
- *   1. Scroll reveals   IntersectionObserver adds .rd-in. No scroll listener.
- *   2. Hero depth       pointer position -> --mx/--my on the roundel stage.
- *   3. Serve preview    a floating image that eases toward the pointer.
- *
- * All three no-op under prefers-reduced-motion, and 2 and 3 additionally
- * require a fine pointer, so touch devices never run them.
- */
-
 import { useEffect, useRef, useState } from 'react';
 
 const reduced = () =>
@@ -23,8 +9,6 @@ const reduced = () =>
 const finePointer = () =>
   typeof window !== 'undefined' &&
   window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
-
-/* ------------------------------------------------------------------ reveals */
 
 export function Reveals() {
   useEffect(() => {
@@ -36,25 +20,23 @@ export function Reveals() {
       return;
     }
 
-    const io = new IntersectionObserver(
+    const observer = new IntersectionObserver(
       (entries) => {
-        entries.forEach((e) => {
-          if (!e.isIntersecting) return;
-          e.target.classList.add('rd-in');
-          io.unobserve(e.target);
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add('rd-in');
+          observer.unobserve(entry.target);
         });
       },
       { rootMargin: '0px 0px -10% 0px', threshold: 0.12 }
     );
 
-    targets.forEach((el) => io.observe(el));
-    return () => io.disconnect();
+    targets.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
   }, []);
 
   return null;
 }
-
-/* --------------------------------------------------------------- hero depth */
 
 export function HeroDepth({ children, className = '' }) {
   const ref = useRef(null);
@@ -70,16 +52,17 @@ export function HeroDepth({ children, className = '' }) {
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = null;
-        const r = hero.getBoundingClientRect();
-        const x = ((event.clientX - r.left) / r.width - 0.5) * 2;
-        const y = ((event.clientY - r.top) / r.height - 0.5) * 2;
+        const rect = hero.getBoundingClientRect();
+        const x = ((event.clientX - rect.left) / rect.width - 0.5) * 2;
+        const y = ((event.clientY - rect.top) / rect.height - 0.5) * 2;
         stage.style.setProperty('--mx', Math.max(-1, Math.min(1, x)).toFixed(3));
         stage.style.setProperty('--my', Math.max(-1, Math.min(1, y)).toFixed(3));
       });
     };
 
     const onLeave = () => {
-      if (frame) { cancelAnimationFrame(frame); frame = null; }
+      if (frame) cancelAnimationFrame(frame);
+      frame = null;
       stage.style.setProperty('--mx', '0');
       stage.style.setProperty('--my', '0');
     };
@@ -96,8 +79,6 @@ export function HeroDepth({ children, className = '' }) {
   return <div ref={ref} className={`rd-stage ${className}`} data-rd-enter style={{ '--d': 220 }}>{children}</div>;
 }
 
-/* ------------------------------------------------ serve list floating image */
-
 export function ServeList({ items }) {
   const wrapRef = useRef(null);
   const floatRef = useRef(null);
@@ -105,18 +86,21 @@ export function ServeList({ items }) {
 
   useEffect(() => {
     const wrap = wrapRef.current;
-    const float = floatRef.current;
-    if (!wrap || !float || reduced() || !finePointer()) return;
+    const floatingImage = floatRef.current;
+    if (!wrap || !floatingImage || reduced() || !finePointer()) return;
 
     let frame = null;
-    let tx = 0, ty = 0, cx = 0, cy = 0, running = false;
+    let targetX = 0;
+    let targetY = 0;
+    let currentX = 0;
+    let currentY = 0;
+    let running = false;
 
     const tick = () => {
-      // Ease toward the pointer so the preview trails rather than snaps.
-      cx += (tx - cx) * 0.12;
-      cy += (ty - cy) * 0.12;
-      float.style.transform = `translate3d(${cx}px, ${cy}px, 0)`;
-      if (Math.abs(tx - cx) > 0.4 || Math.abs(ty - cy) > 0.4) {
+      currentX += (targetX - currentX) * 0.12;
+      currentY += (targetY - currentY) * 0.12;
+      floatingImage.style.transform = `translate3d(${currentX}px, ${currentY}px, 0)`;
+      if (Math.abs(targetX - currentX) > 0.4 || Math.abs(targetY - currentY) > 0.4) {
         frame = requestAnimationFrame(tick);
       } else {
         running = false;
@@ -124,14 +108,13 @@ export function ServeList({ items }) {
     };
 
     const onMove = (event) => {
-      const r = wrap.getBoundingClientRect();
-      const fw = float.offsetWidth;
-      const fh = float.offsetHeight;
-      // Keep the preview inside the section and clear of the text column.
-      const x = Math.min(Math.max(event.clientX - r.left + 28, 0), Math.max(r.width - fw, 0));
-      const y = Math.min(Math.max(event.clientY - r.top - fh / 2, 0), Math.max(r.height - fh, 0));
-      tx = x; ty = y;
-      if (!running) { running = true; frame = requestAnimationFrame(tick); }
+      const rect = wrap.getBoundingClientRect();
+      targetX = Math.min(Math.max(event.clientX - rect.left + 28, 0), Math.max(rect.width - floatingImage.offsetWidth, 0));
+      targetY = Math.min(Math.max(event.clientY - rect.top - floatingImage.offsetHeight / 2, 0), Math.max(rect.height - floatingImage.offsetHeight, 0));
+      if (!running) {
+        running = true;
+        frame = requestAnimationFrame(tick);
+      }
     };
 
     wrap.addEventListener('pointermove', onMove, { passive: true });
@@ -144,39 +127,19 @@ export function ServeList({ items }) {
   return (
     <div ref={wrapRef} className="relative" onPointerLeave={() => setActive(null)}>
       <div ref={floatRef} className={`rd-serve-float ${active?.img ? 'rd-on' : ''}`} aria-hidden="true">
-        {/* Only ever rendered with a real source. An empty src makes the
-            browser re-request the whole document. */}
-        {active?.img ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={active.img} alt="" width={560} height={700} />
-        ) : null}
+        {active?.img ? <img src={active.img} alt="" width={560} height={700} /> : null}
       </div>
 
-      {items.map((item, i) => (
-        <a
-          key={item.title}
-          href={item.href}
-          className="rd-serve-row dsp-focus"
-          onPointerEnter={() => item.img && setActive(item)}
-          data-rd-reveal
-          style={{ '--d': i * 70 }}
-        >
-          <span className="rd-serve-num">{String(i + 1).padStart(2, '0')}</span>
-
+      {items.map((item, index) => (
+        <a key={item.title} href={item.href} className="rd-serve-row dsp-focus"
+           onPointerEnter={() => item.img && setActive(item)} data-rd-reveal style={{ '--d': index * 70 }}>
+          <span className="rd-serve-num">{String(index + 1).padStart(2, '0')}</span>
           <span className="min-w-0">
             <span className="rd-serve-name block" style={{ color: 'var(--dsp-ink)' }}>{item.title}</span>
-            {item.note ? (
-              <span className="mt-1 block text-sm" style={{ color: 'var(--dsp-muted)' }}>{item.note}</span>
-            ) : null}
+            {item.note ? <span className="mt-1 block text-sm" style={{ color: 'var(--dsp-muted)' }}>{item.note}</span> : null}
           </span>
-
           <span className="flex items-center gap-4">
-            {item.img ? (
-              <span className="rd-serve-thumb">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={item.img} alt="" width={300} height={225} loading="lazy" />
-              </span>
-            ) : null}
+            {item.img ? <span className="rd-serve-thumb"><img src={item.img} alt="" width={300} height={225} loading="lazy" /></span> : null}
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"
                  strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
                  style={{ width: 22, height: 22, color: 'var(--rd-clay)' }}>

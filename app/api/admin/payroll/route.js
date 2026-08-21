@@ -15,7 +15,7 @@ import {
 
 export async function GET(request) {
   try {
-    const auth = await requireAuth(request, { roles: ['admin', 'cashier'], permission: 'payroll.view' });
+    const auth = await requireAuth(request, { anyPermission: ['cashier.payroll', 'payroll.view'] });
     if (auth.error) return auth.error;
     const db = Database.getInstance();
     await ensurePayrollSchema(db);

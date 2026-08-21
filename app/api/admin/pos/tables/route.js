@@ -5,6 +5,9 @@ import Database from '@/lib/db/index.js';
 import { ensureKotProSchema } from '@/lib/kot-service.js';
 import { ensureColumn } from '@/lib/db/schema-helpers.js';
 import { logger } from '@/lib/logger.js';
+import { currentBusinessDayId } from '@/lib/business-days.js';
+
+const LIVE_TABLE_STATUSES = new Set(['occupied', 'cooking', 'ready', 'dining', 'awaiting_payment']);
 
 async function loadTablesSafe(db) {
   try {
@@ -38,8 +41,10 @@ export async function GET(request) {
 
     const tables = await loadTablesSafe(db);
 
-    // All active orders across dine-in tables (supports multi-party).
-    const activeOrders = await db.all(
+    // Scope the POS floor to the live store session. Historical work stays in
+    // reports/business-day recovery without making a closed store look open.
+    const activeBusinessDayId = await currentBusinessDayId(db);
+    const activeOrders = activeBusinessDayId ? await db.all(
       `SELECT o.id, o.table_id, o.order_number, o.status, o.party_label, o.customer_name,
               COALESCE((
                 SELECT SUM(oi.subtotal) FROM order_items oi
@@ -48,9 +53,11 @@ export async function GET(request) {
               ), 0) AS amount
        FROM orders o
        WHERE o.table_id IS NOT NULL
+         AND o.business_day_id = ?
          AND o.status NOT IN ('completed','cancelled')
-       ORDER BY o.id ASC`
-    ).catch(() => []);
+       ORDER BY o.id ASC`,
+      [activeBusinessDayId]
+    ).catch(() => []) : [];
 
     const byTable = {};
     for (const o of activeOrders) {
@@ -97,16 +104,19 @@ export async function GET(request) {
       }));
       const primary = parties.find((p) => p.order_id === t.current_order_id) || parties[0] || null;
       const totalAmount = parties.reduce((s, p) => s + p.amount, 0);
+      const tableStatus = parties.length
+        ? (t.status === 'available' ? 'occupied' : t.status)
+        : (LIVE_TABLE_STATUSES.has(String(t.status || '').toLowerCase()) ? 'available' : t.status);
       return {
         id: tid,
         table_number: t.table_number,
         capacity: t.capacity,
         floor: t.floor,
         section: t.section,
-        status: parties.length ? (t.status === 'available' ? 'occupied' : t.status) : t.status,
-        current_order_id: primary?.order_id || t.current_order_id || null,
-        order_status: primary?.order_status || t.order_status || null,
-        order_number: primary?.order_number || t.order_number || null,
+        status: tableStatus,
+        current_order_id: primary?.order_id || null,
+        order_status: primary?.order_status || null,
+        order_number: primary?.order_number || null,
         current_amount: totalAmount,
         kot_count: parties.reduce((s, p) => s + p.kot_count, 0),
         unsent_count: parties.reduce((s, p) => s + p.unsent_count, 0),

@@ -27,9 +27,9 @@ async function seedDefaultsIfEmpty(db) {
   // All values remain editable in Settings; nothing here is hard-coded at billing time.
   let restaurantInfo = {
     name: 'Raithane Daure Chulo',
-    address: 'Birendranagar-08, Surkhet, Nepal',
-    phone: '+977 9858038225',
-    email: 'rawalsabindra@gmail.com',
+    address: 'Birendranagar-08, Surkhet, Karnali Province, Nepal',
+    phone: '+977 984-9216081',
+    email: '',
   };
   let ownerName = '';
   try {

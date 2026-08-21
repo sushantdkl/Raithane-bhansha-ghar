@@ -44,9 +44,9 @@ try {
 
   const settings = [
     ['restaurant_name', restaurantName],
-    ['restaurant_address', process.env.RESTAURANT_ADDRESS || 'Birendranagar-08, Surkhet, Nepal'],
-    ['restaurant_phone', process.env.RESTAURANT_PHONE || '+977 9858038225'],
-    ['restaurant_email', process.env.RESTAURANT_EMAIL || 'rawalsabindra@gmail.com'],
+    ['restaurant_address', process.env.RESTAURANT_ADDRESS || 'Birendranagar, Surkhet, Karnali Province, Nepal'],
+    ['restaurant_phone', process.env.RESTAURANT_PHONE || '+977 984-9216081'],
+    ['restaurant_email', process.env.RESTAURANT_EMAIL || ''],
     ['vat_percentage', process.env.VAT_PERCENT || '0'],
     ['service_charge_percentage', process.env.SERVICE_PERCENT || '0'],
     ['currency', 'NPR'],

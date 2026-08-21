@@ -3,11 +3,13 @@
 import { useEffect, useState } from 'react';
 import AdminLayout from '@/components/admin/admin-layout';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useToast } from '@/components/ui/toast';
 import { friendlyFromError } from '@/lib/friendly-message';
 import { apiJson } from '@/lib/authed-fetch';
 import { money } from '@/components/accounting/ledger-table';
 import { formatNepalDisplay } from '@/lib/report-dates.js';
+import { panelHref } from '@/lib/panel-path.js';
 
 const CARDS = [
   { key: 'sales_today', label: "Today's Sales", tone: 'text-emerald-700', href: '/admin/general-ledger' },
@@ -27,6 +29,7 @@ const CARDS = [
 ];
 
 export default function FinanceDashboardPage() {
+  const pathname = usePathname();
   const { addToast } = useToast();
   const [d, setD] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -54,7 +57,7 @@ export default function FinanceDashboardPage() {
       <div className="space-y-6 bg-gray-50 p-4 sm:p-6 lg:p-8">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {CARDS.map((c) => (
-            <Link key={c.key} href={c.href} className="rounded-2xl border border-gray-200 bg-white p-5 transition-shadow hover:shadow-sm">
+            <Link key={c.key} href={panelHref(pathname, c.href)} className="rounded-2xl border border-gray-200 bg-white p-5 transition-shadow hover:shadow-sm">
               <p className="text-sm font-medium text-gray-500">{c.label}</p>
               <p className={`mt-2 text-2xl font-bold tabular-nums ${c.tone}`}>{loading ? '…' : money(d?.[c.key])}</p>
             </Link>

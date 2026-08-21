@@ -3,50 +3,51 @@ import './globals.css'
 import { AuthProvider } from '@/lib/auth-context'
 import { ToastProvider } from '@/components/ui/toast'
 import { ConfirmProvider } from '@/components/ui/confirm'
+import { RESTAURANT } from '@/lib/restaurant-info.js'
 
 const _geist = Geist({ subsets: ["latin"] });
 const _geistMono = Geist_Mono({ subsets: ["latin"] });
 
-const SITE_DESCRIPTION =
-  'Raithane Daure Chulo — comforting Nepali flavours, freshly prepared food and the warmth of a traditional daure chulo in Birendranagar-08, Surkhet. Call +977 9858038225.'
+const SITE_DESCRIPTION = `${RESTAURANT.tagline}. Call ${RESTAURANT.phoneDisplay}.`
 
 // Bump `v` whenever the favicon assets change to bust browser/CDN caches.
-const ICON_VERSION = '2083b'
+const ICON_VERSION = '2085'
 
 export const metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://raithanedaurechulo.com.np'),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || RESTAURANT.siteUrl),
   title: {
-    default: 'Raithane Daure Chulo | Nepali Restaurant in Surkhet',
-    template: '%s | Raithane Daure Chulo',
+    default: `${RESTAURANT.name} | ${RESTAURANT.tagline}`,
+    template: `%s | ${RESTAURANT.name}`,
   },
   description: SITE_DESCRIPTION,
-  applicationName: 'Raithane Daure Chulo',
+  applicationName: RESTAURANT.name,
   manifest: `/site.webmanifest?v=${ICON_VERSION}`,
   icons: {
-    icon: [
-      { url: `/favicon.ico?v=${ICON_VERSION}`, sizes: 'any' },
-      { url: `/icon-light-32x32.png?v=${ICON_VERSION}`, type: 'image/png', sizes: '32x32' },
-    ],
-    apple: [{ url: `/apple-icon.png?v=${ICON_VERSION}`, sizes: '180x180' }],
-    shortcut: [{ url: `/favicon.ico?v=${ICON_VERSION}` }],
+    icon: [{ url: `${RESTAURANT.logo}?v=${ICON_VERSION}`, type: 'image/jpeg', sizes: '654x666' }],
+    apple: [{ url: `${RESTAURANT.logo}?v=${ICON_VERSION}`, type: 'image/jpeg', sizes: '654x666' }],
+    shortcut: [{ url: `${RESTAURANT.logo}?v=${ICON_VERSION}`, type: 'image/jpeg' }],
   },
   openGraph: {
     type: 'website',
-    siteName: 'Raithane Daure Chulo',
-    title: 'Raithane Daure Chulo | Nepali Restaurant in Surkhet',
+    siteName: RESTAURANT.name,
+    title: `${RESTAURANT.name} | ${RESTAURANT.tagline}`,
     description: SITE_DESCRIPTION,
-    images: [{ url: '/icon-512.png', alt: 'Raithane Daure Chulo' }],
+    images: [{ url: '/raithane/og-cover.jpg', alt: `${RESTAURANT.name} traditional Nepali thali` }],
   },
   twitter: {
-    card: 'summary',
-    title: 'Raithane Daure Chulo | Surkhet',
+    card: 'summary_large_image',
+    title: RESTAURANT.name,
     description: SITE_DESCRIPTION,
-    images: ['/icon-512.png'],
+    images: ['/raithane/og-cover.jpg'],
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
   },
 }
 
 export const viewport = {
-  themeColor: '#A54B32',
+  themeColor: RESTAURANT.themeColor,
 }
 
 export default function RootLayout({ children }) {

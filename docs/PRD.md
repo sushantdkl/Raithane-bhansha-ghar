@@ -2,7 +2,7 @@
 
 ## Product summary
 
-Raithane Daure Chulo is a restaurant website and counter POS that joins menu publishing, customer ordering, order fulfillment, billing, stock control, purchasing, expenses, and accounting in one application. The current operating model is a single-admin counter workflow; legacy waiter, kitchen, and cashier pages remain in the codebase but are redirected to the admin billing counter by middleware.
+Dim Sum Puri is a restaurant website and counter POS that joins menu publishing, customer ordering, order fulfillment, billing, stock control, purchasing, expenses, and accounting in one application. The current operating model is a single-admin counter workflow; legacy waiter, kitchen, and cashier pages remain in the codebase but are redirected to the admin billing counter by middleware.
 
 ## Problem
 

@@ -11,7 +11,7 @@ import {
 
 export async function GET(request) {
   try {
-    const auth = await requireAuth(request, { permission: 'business_days.view' });
+    const auth = await requireAuth(request, { rolesOrPermissions: { roles: ['waiter'], permissions: ['cashier.business_days'] } });
     if (auth.error) return auth.error;
     const db = Database.getInstance();
     const query = new URL(request.url).searchParams;
@@ -33,7 +33,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
-    const auth = await requireAuth(request, { permission: 'business_days.open' });
+    const auth = await requireAuth(request, { permission: 'cashier.business_days' });
     if (auth.error) return auth.error;
     const body = await request.json();
     const day = await openBusinessDay(Database.getInstance(), body, auth.user);
@@ -52,7 +52,7 @@ export async function PUT(request) {
     const body = await request.json();
     const force = body.force === true;
     const auth = await requireAuth(request, {
-      permission: force ? 'business_days.force_close' : 'business_days.close',
+      permission: force ? 'business_days.force_close' : 'cashier.business_days',
     });
     if (auth.error) return auth.error;
     const result = await closeBusinessDay(Database.getInstance(), body, auth.user, { force });

@@ -5,6 +5,8 @@ import { ensureOrderColumns } from '@/lib/online-orders.js';
 import { nextDocumentNumber } from '@/lib/document-numbers.js';
 import { currentBusinessDayId } from '@/lib/business-days.js';
 import { calculateDeliveryPricing, loadDeliveryPricing } from '@/lib/delivery-pricing.js';
+import { ensureMenuVariantsSchema } from '@/lib/menu-variants.js';
+import { deliveryMinimumStatus, publicOrderingAvailabilityMessage } from '@/lib/public-order-policy.js';
 
 async function savedOrderResponse(db, order) {
   const items = await db.all(
@@ -63,6 +65,7 @@ export async function POST(request) {
 
     const db = Database.getInstance();
     await ensureOrderColumns(db);
+    await ensureMenuVariantsSchema(db);
 
     const deliveryConfig = await loadDeliveryPricing(db);
     const delivery = calculateDeliveryPricing(deliveryConfig, {
@@ -90,17 +93,29 @@ export async function POST(request) {
       let variantName = null;
       if (item.variant_name) {
         const variant = await db.get(
-          'SELECT variant_name, price_modifier FROM menu_item_variants WHERE menu_item_id = ? AND variant_name = ?',
+          'SELECT variant_name, price, price_modifier FROM menu_item_variants WHERE menu_item_id = ? AND variant_name = ?',
           [id, String(item.variant_name)]
         );
         if (!variant) continue;
         variantName = variant.variant_name;
-        price += Number(variant.price_modifier || 0);
+        price = variant.price != null ? Number(variant.price) : price + Number(variant.price_modifier || 0);
         itemName = `${menuItem.name} (${variantName})`;
       }
       resolved.push({ menu_item_id: id, item_name: itemName, variant_name: variantName, quantity, price, subtotal: price * quantity });
     }
     if (!resolved.length) return NextResponse.json({ error: 'None of the selected items are available.' }, { status: 400 });
+
+    const foodSubtotal = resolved.reduce((sum, item) => sum + Number(item.subtotal || 0), 0);
+    const minimum = deliveryMinimumStatus(orderType, foodSubtotal);
+    if (!minimum.meetsMinimum) {
+      return NextResponse.json({
+        error: `Delivery orders require at least Rs ${minimum.minimum} in food items. Please add Rs ${minimum.shortfall} more.`,
+        code: 'delivery_minimum_required',
+        field: 'order_minimum',
+        minimum_order_amount: minimum.minimum,
+        shortfall: minimum.shortfall,
+      }, { status: 400 });
+    }
 
     const notes = orderType === 'delivery'
       ? `Online order (website) — Deliver to: ${deliveryAddress}${nearbyLandmark ? ` — Landmark: ${nearbyLandmark}` : ''}${customerNote ? ` — Note: ${customerNote}` : ''}`
@@ -148,8 +163,13 @@ export async function POST(request) {
   } catch (error) {
     console.error('public order error', error);
     const status = error?.status || 500;
+    const availabilityMessage = publicOrderingAvailabilityMessage(error?.code);
     return NextResponse.json(
-      { error: status >= 500 ? 'Could not place the order. Please try again or call us.' : error.message, field: error?.field },
+      {
+        error: availabilityMessage || (status >= 500 ? 'Could not place the order. Please try again or call us.' : error.message),
+        code: error?.code,
+        field: error?.field,
+      },
       { status }
     );
   }

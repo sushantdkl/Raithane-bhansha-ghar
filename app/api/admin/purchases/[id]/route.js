@@ -7,7 +7,7 @@ import { isPermissionAllowedSync } from '@/lib/permissions.js';
 
 export async function GET(request, { params }) {
   try {
-    const auth = await requireAuth(request, { roles: ['admin', 'cashier'], permission: 'purchases.view' });
+    const auth = await requireAuth(request, { anyPermission: ['cashier.purchases', 'purchases.view'] });
     if (auth.error) return auth.error;
 
     const { id } = await params;

@@ -78,9 +78,9 @@ INSERT INTO bank_accounts (name, account_id)
 -- ============================================================ 2. SETTINGS
 INSERT INTO system_settings (setting_key, setting_value) VALUES
   ('restaurant_name','Raithane Daure Chulo'),
-  ('restaurant_address','Birendranagar-08, Surkhet, Nepal'),
-  ('restaurant_phone','+977 9858038225'),
-  ('restaurant_email','rawalsabindra@gmail.com'),
+  ('restaurant_address','Birendranagar-08, Surkhet, Karnali Province, Nepal'),
+  ('restaurant_phone','+977 984-9216081'),
+  ('restaurant_email',''),
   ('vat_number',''),
   ('pan_number',''),
   ('vat_percentage','0'),
@@ -88,7 +88,7 @@ INSERT INTO system_settings (setting_key, setting_value) VALUES
   ('currency','NPR'),
   ('receipt_footer','Thank you for visiting Raithane Daure Chulo!'),
   ('receipt_paper_size','80'),
-  ('website','https://raithanedaurechulo.com.np'),
+  ('website','https://www.raithanedaurechulo.com.np'),
   ('qr_ordering_enabled','true'),
   ('bank_qr_image',''),
   ('esewa_qr_image',''),

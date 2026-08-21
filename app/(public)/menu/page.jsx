@@ -7,8 +7,7 @@ export const dynamic = 'force-dynamic';
 
 export const metadata = {
   title: 'Menu',
-  description:
-    'The full menu at Raithane Daure Chulo, Birendranagar-08, Surkhet — Nepali meals, meat dishes, khaja, breakfast, tea and coffee with live prices.',
+  description: 'Browse the live menu at Raithane Daure Chulo in Birendranagar, Surkhet. Order Nepali meals, khaja, breakfast, tea and coffee for pickup or delivery.',
   alternates: { canonical: '/menu' },
 };
 
@@ -24,28 +23,28 @@ export default async function MenuPage() {
     categories = [];
   }
 
-  const itemCount = categories.reduce((n, c) => n + c.items.length, 0);
+  const itemCount = categories.reduce((total, category) => total + category.items.length, 0);
 
   return (
     <>
-      <section className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-10 pt-10 pb-2">
-        <h1 className="dsp-display text-3xl font-bold sm:text-4xl" style={{ color: 'var(--dsp-ink)' }}>Our Menu</h1>
-        <p className="mt-2 max-w-2xl text-sm" style={{ color: 'var(--dsp-muted)' }}>
-          {itemCount > 0
-            ? `${itemCount} dishes across ${categories.length} categories — Nepali meals, meat dishes, khaja, breakfast, tea and coffee, freshly prepared in Surkhet.`
-            : 'Our menu is being updated. Please check back shortly, or contact us for today’s dishes.'}
-        </p>
+      <section className="rd-wrap rd-menu-header">
+        <div className="rd-menu-header-grid">
+          <h1 className="rd-display rd-subpage-title">Our menu</h1>
+          <p>
+            {itemCount > 0
+              ? `${itemCount} dishes across ${categories.length} categories. Browse live prices, choose pickup or delivery, and order directly from your cart.`
+              : 'Our menu is being updated. Please check back shortly or contact us for today’s dishes.'}
+          </p>
+        </div>
       </section>
 
       {categories.length > 0 ? (
         <MenuBrowser categories={categories} whatsappNumber={contact.whatsappNumber} deliveryPricing={deliveryPricing} />
       ) : (
-        <div className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-10 py-16 text-center">
-          <p className="text-sm" style={{ color: 'var(--dsp-muted)' }}>
+        <div className="rd-wrap rd-page-empty">
+          <p>
             Menu unavailable right now. Call{' '}
-            <a href={`tel:${RESTAURANT.phoneE164}`} className="font-semibold underline" style={{ color: 'var(--dsp-brand)' }}>
-              {RESTAURANT.phoneDisplay}
-            </a>.
+            <a href={`tel:${RESTAURANT.phoneE164}`} className="rd-text-link dsp-focus">{RESTAURANT.phoneDisplay}</a>.
           </p>
         </div>
       )}

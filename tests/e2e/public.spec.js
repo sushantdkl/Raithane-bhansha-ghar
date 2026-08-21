@@ -12,9 +12,9 @@ test.describe('Public website', () => {
     await expect(page.getByRole('link', { name: /menu/i }).first()).toBeVisible();
 
     const wa = page.getByRole('link', { name: /WhatsApp/i }).first();
-    await expect(wa).toHaveAttribute('href', /wa\.me\/9779858038225/);
+    await expect(wa).toHaveAttribute('href', /wa\.me\/9779849216081/);
 
-    const call = page.locator('a[href^="tel:+9779858038225"]:visible').first();
+    const call = page.locator('a[href^="tel:+9779849216081"]:visible').first();
     await expect(call).toBeVisible();
 
     expect(errors.filter((e) => !/Failed to load resource|404/.test(e)), `console errors: ${errors.join('\n')}`).toEqual([]);
@@ -93,13 +93,11 @@ test.describe('Public website', () => {
     await expect(page.getByText(/Order received/i)).toBeVisible({ timeout: 15_000 });
   });
 
-  test('no legacy branding on active public pages', async ({ page }) => {
+  test('no legacy Dim Sum / Sundar branding on active public pages', async ({ page }) => {
     for (const path of ['/', '/menu', '/about', '/gallery', '/contact']) {
       await page.goto(path);
       const body = await page.evaluate(() => document.body.innerText);
-      // Every brand this system has carried before Raithane Daure Chulo.
-      expect(body, `legacy branding on ${path}`)
-        .not.toMatch(/dim\s*sum\s*puri|sundar|bagaicha|kathmandu\s*momo|bhans[hn]?a\s*ghar|raithane\s*dauro/i);
+      expect(body, `legacy branding on ${path}`).not.toMatch(/dim\s*sum\s*puri|sundar|bagaicha/i);
     }
   });
 

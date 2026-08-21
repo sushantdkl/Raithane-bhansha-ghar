@@ -88,8 +88,8 @@ export default function PayrollPage() {
       <header className="border-b border-gray-200 bg-white px-4 py-5 sm:px-6 lg:px-8">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900 sm:text-3xl">Salary &amp; Advances</h1>
-            <p className="mt-1 text-sm text-gray-500">See salary payments, advances, deductions and the amount each employee still owes.</p>
+            <h1 className="text-2xl font-bold text-gray-900 sm:text-3xl">Payroll</h1>
+            <p className="mt-1 text-sm text-gray-500">Manage salary payments, advances, deductions, and outstanding staff balances.</p>
           </div>
           <button type="button" onClick={exportAdvances} disabled={!data.advances?.length} className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-gray-300 px-4 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40">
             <Download className="h-4 w-4" /> Export advance report
@@ -120,7 +120,7 @@ export default function PayrollPage() {
             <table className="w-full min-w-[820px] text-sm">
               <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
                 <tr>
-                  <th className="px-5 py-3 font-semibold">Employee</th>
+                  <th className="px-5 py-3 font-semibold">Staff member</th>
                   <th className="px-5 py-3 font-semibold">Monthly salary</th>
                   <th className="px-5 py-3 text-right font-semibold">Total advanced</th>
                   <th className="px-5 py-3 text-right font-semibold">Deducted</th>
@@ -139,7 +139,7 @@ export default function PayrollPage() {
                     <td className="px-5 py-3 text-right"><button type="button" onClick={() => setSelected(employee)} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 active:scale-[0.98]">{canGiveAdvance ? <BanknoteArrowDown className="h-3.5 w-3.5" /> : <WalletCards className="h-3.5 w-3.5" />}{isCashier ? (canGiveAdvance ? 'View / advance' : 'View') : 'Manage'}</button></td>
                   </tr>
                 ))}
-                {!loading && rows.length === 0 && <tr><td colSpan={6} className="px-5 py-12 text-center text-gray-500">No employees match these filters.</td></tr>}
+                {!loading && rows.length === 0 && <tr><td colSpan={6} className="px-5 py-12 text-center text-gray-500">No staff match these filters.</td></tr>}
               </tbody>
             </table>
           </div>

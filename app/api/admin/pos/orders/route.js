@@ -4,6 +4,7 @@ import Database from '@/lib/db/index.js';
 import { OrderRepository } from '@/lib/db/repositories/orders.js';
 import { getOrderWorkspace, logPosEvent, ensureKotProSchema } from '@/lib/kot-service.js';
 import { ensureColumn } from '@/lib/db/schema-helpers.js';
+import { assertCurrentBusinessDayRecord, currentBusinessDayId } from '@/lib/business-days.js';
 
 const orderRepo = new OrderRepository();
 
@@ -34,6 +35,7 @@ export async function POST(request) {
     const newParty = Boolean(body.new_party);
 
     const db = Database.getInstance();
+    await currentBusinessDayId(db, { required: true });
     await ensureKotProSchema(db);
     await ensureColumn(db, 'orders', 'party_label', 'TEXT').catch(() => {});
 
@@ -47,6 +49,7 @@ export async function POST(request) {
           [table.current_order_id]
         );
         if (current) {
+          await assertCurrentBusinessDayRecord(db, 'orders', current.id);
           const workspace = await getOrderWorkspace(db, current.id);
           return NextResponse.json({ success: true, resumed: true, order_id: current.id, workspace });
         }
@@ -57,6 +60,7 @@ export async function POST(request) {
         [tableId]
       );
       if (stray) {
+        await assertCurrentBusinessDayRecord(db, 'orders', stray.id);
         await db.run('UPDATE tables SET current_order_id = ? WHERE id = ?', [stray.id, tableId]);
         const workspace = await getOrderWorkspace(db, stray.id);
         return NextResponse.json({ success: true, resumed: true, order_id: stray.id, workspace });

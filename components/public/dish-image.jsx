@@ -18,15 +18,12 @@ export default function DishImage({ src, alt, className = '', rounded = 'rounded
       style={{ background: 'var(--dsp-border)' }}
     >
       {showFallback ? (
-        <div
-          className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 px-3 text-center"
-          style={{ background: 'linear-gradient(135deg, var(--dsp-brand) 0%, var(--dsp-brand-dark) 100%)' }}
-        >
-          <svg viewBox="0 0 64 64" className="h-7 w-7 opacity-85" fill="none" style={{ color: '#f6e7d6' }} aria-hidden>
+        <div className="rd-dish-fallback absolute inset-0 flex flex-col items-center justify-center gap-2.5 px-4 text-center">
+          <svg viewBox="0 0 64 64" className="h-9 w-9 opacity-90" fill="none" aria-hidden>
             <ellipse cx="32" cy="42" rx="22" ry="6" stroke="currentColor" strokeWidth="2.5" />
             <path d="M12 40c2-14 12-22 20-22s18 8 20 22" stroke="currentColor" strokeWidth="2.5" />
           </svg>
-          <span className="dsp-display text-xs font-semibold leading-tight line-clamp-2" style={{ color: '#fdf6ec' }}>
+          <span className="dsp-display max-w-[15ch] text-sm font-semibold leading-tight line-clamp-2">
             {alt || 'Raithane Daure Chulo'}
           </span>
         </div>

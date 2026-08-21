@@ -14,6 +14,8 @@ import {
   setRolePermissions,
   permissionAuditHistory,
 } from '../../lib/permissions.js';
+import { CASHIER_MODULES, cashierPermissionForPath } from '../../lib/cashier-access.js';
+import { canPostCorrection, correctionActionPermission } from '../../lib/correction-access.js';
 
 const dbPath = path.join(os.tmpdir(), `permissions-test-${process.pid}-${Date.now()}.db`);
 const db = new PosDatabase(dbPath);
@@ -42,6 +44,56 @@ test('defaults reproduce today\'s hardcoded behavior before any admin edit', asy
   assert.equal(hasPermission('cashier', 'suppliers.manage'), false);
   assert.equal(hasPermission('cashier', 'payroll.view'), false);
   assert.equal(hasPermission('cashier', 'payroll.advances.create'), false);
+  assert.equal(hasPermission('cashier', 'cashier.dashboard'), true);
+  assert.equal(hasPermission('cashier', 'cashier.chart_of_accounts'), true);
+  assert.equal(hasPermission('waiter', 'cashier.dashboard'), false);
+});
+
+test('cashier module catalog includes requested modules and excludes events', () => {
+  const keys = new Set(CASHIER_MODULES.map((module) => module.key));
+  for (const key of [
+    'cashier.dashboard', 'cashier.menu_items', 'cashier.delivery_executives',
+    'cashier.inventory_dashboard', 'cashier.savings', 'cashier.finance_dashboard',
+    'cashier.chart_of_accounts', 'cashier.general_ledger', 'cashier.bank_reconciliation',
+    'cashier.financial_reports', 'cashier.corrections',
+  ]) assert.equal(keys.has(key), true, `${key} should be available`);
+  assert.equal([...keys].some((key) => key.includes('event')), false);
+});
+
+test('cashier routes resolve to the correct module permission', () => {
+  assert.equal(cashierPermissionForPath('/cashier'), 'cashier.order_desk');
+  assert.equal(cashierPermissionForPath('/cashier/dashboard'), 'cashier.dashboard');
+  assert.equal(cashierPermissionForPath('/cashier/inventory/dashboard'), 'cashier.inventory_dashboard');
+  assert.equal(cashierPermissionForPath('/cashier/inventory/42'), 'cashier.inventory');
+  assert.equal(cashierPermissionForPath('/cashier/delivery/orders/9'), 'cashier.delivery_executives');
+  assert.equal(cashierPermissionForPath('/cashier/orders/9'), 'cashier.order_desk');
+});
+
+test('admin can revoke one cashier module without changing the others', async () => {
+  await setRolePermissions(db, [{ role: 'cashier', key: 'cashier.bank', allowed: false }], admin);
+  invalidatePermissionCache();
+  await ensurePermissionCache(db);
+  assert.equal(hasPermission('cashier', 'cashier.bank'), false);
+  assert.equal(hasPermission('cashier', 'cashier.bank_book'), true);
+  assert.equal(hasPermission('admin', 'cashier.bank'), true);
+});
+
+test('corrections require both module access and the matching bill action permission', async () => {
+  assert.equal(correctionActionPermission('refund'), 'bills.refund');
+  assert.equal(correctionActionPermission('void_bill'), 'bills.void');
+  assert.equal(correctionActionPermission('reverse'), null);
+
+  await setRolePermissions(db, [
+    { role: 'cashier', key: 'cashier.corrections', allowed: true },
+    { role: 'cashier', key: 'bills.refund', allowed: false },
+    { role: 'cashier', key: 'bills.void', allowed: false },
+  ], admin);
+  invalidatePermissionCache();
+  await ensurePermissionCache(db);
+  assert.equal(canPostCorrection('cashier', 'refund', hasPermission), false);
+  assert.equal(canPostCorrection('cashier', 'void_bill', hasPermission), false);
+  assert.equal(canPostCorrection('cashier', 'reverse', hasPermission), true);
+  assert.equal(canPostCorrection('admin', 'refund', hasPermission), true);
 });
 
 test('every curated key has a default for every managed role', async () => {

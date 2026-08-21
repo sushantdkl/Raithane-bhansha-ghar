@@ -1,6 +1,6 @@
 # QA Production Readiness Guide
 
-This is the executable QA guide for approving Raithane Daure Chulo for production. It covers the public website, online ordering, counter POS, administration, inventory, purchasing, accounting, security, deployment, recovery, and operational readiness.
+This is the executable QA guide for approving Dim Sum Puri for production. It covers the public website, online ordering, counter POS, administration, inventory, purchasing, accounting, security, deployment, recovery, and operational readiness.
 
 Do not mark the release production-ready because pages merely load. QA must prove that business transactions create the correct order, payment, stock, and accounting effects, that retries do not duplicate them, and that protected data cannot be reached without authorization.
 
@@ -121,9 +121,9 @@ node scripts/check-units.mjs
 
 Test `/`, `/menu`, `/about`, `/gallery`, and `/contact`.
 
-- [ ] Correct Raithane Daure Chulo name, logo, favicon, address, phone, opening hours, and calls to action appear.
+- [ ] Correct Dim Sum Puri name, logo, favicon, address, phone, opening hours, and calls to action appear.
 - [ ] Header/footer links, logo-home link, browser back/forward, and direct URL entry work.
-- [ ] No legacy legacy branding or reservation CTA appears where removed.
+- [ ] No legacy Sundar/Bagaicha branding or reservation CTA appears where removed.
 - [ ] Unknown URL returns the intended 404 experience without server details.
 - [ ] Page title, description, canonical/metadata, and social/share image are correct where configured.
 

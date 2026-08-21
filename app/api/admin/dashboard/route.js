@@ -10,10 +10,15 @@ import {
 import { requireAuth } from '@/lib/api-guard.js';
 import { dateKey } from '@/lib/reports.js';
 import { FEATURES } from '@/lib/deployment.js';
-import { currentBusinessDay, businessDaySummary } from '@/lib/business-days.js';
+import { autoCloseStaleBusinessDay, currentBusinessDay, businessDaySummary } from '@/lib/business-days.js';
+import { orderTypeLabel } from '@/lib/order-types.js';
 
 const COST_RATIO = 0.6; // flat food-cost heuristic until recipe-cost rollup is wired
-const LIVE_ORDER = `status IN ('pending','confirmed','preparing','cooking','ready','dining','served','awaiting_payment')`;
+// Excludes empty shell orders (created, never got an item, abandoned mid-flow) —
+// those aren't operationally "active," just orphaned rows that would otherwise
+// sit on this count forever.
+const LIVE_ORDER = `status IN ('pending','confirmed','preparing','cooking','ready','dining','served','awaiting_payment')
+  AND EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = orders.id AND COALESCE(oi.status,'') NOT IN ('voided','cancelled'))`;
 
 function n(v) {
   const x = Number(v);
@@ -22,10 +27,11 @@ function n(v) {
 
 export async function GET(request) {
   try {
-    const auth = await requireAuth(request, { roles: ['admin'] });
+    const auth = await requireAuth(request, { permission: 'cashier.dashboard' });
     if (auth.error) return auth.error;
 
     const db = Database.getInstance();
+    await autoCloseStaleBusinessDay(db);
     const activeBusinessDay = await currentBusinessDay(db);
     const activeDaySummary = activeBusinessDay ? await businessDaySummary(db, activeBusinessDay) : null;
     const today = nepalDateString(new Date());
@@ -53,6 +59,9 @@ export async function GET(request) {
     const kotPrintedDay = dayScope('k.printed_at', 'k.business_day_id');
     const kotCompletedDay = dayScope('k.completed_at', 'k.business_day_id');
     const refundDay = dayScope('created_at', 'business_day_id');
+    const cancelledOrderDay = dayScope('COALESCE(cancelled_at, created_at)', 'business_day_id');
+    const cancelledBillDay = dayScope('COALESCE(voided_at, created_at)', 'business_day_id');
+    const cancelledKotDay = dayScope('COALESCE(cancelled_at, voided_at, printed_at, created_at)', 'business_day_id');
 
     const [
       todaySalesRow,
@@ -86,6 +95,9 @@ export async function GET(request) {
       hourlyRows,
       refundsTodayRow,
       discountsTodayRow,
+      cancelledOrdersTodayRow,
+      cancelledBillsTodayRow,
+      cancelledKotsTodayRow,
     ] = await Promise.all([
       db.get(`SELECT COALESCE(SUM(amount), 0) as total FROM bill_payments WHERE ${inDay('created_at')}`, [tB.startUtc, tB.endUtcExclusive]).catch(() => ({ total: 0 })),
       db.get(`SELECT COALESCE(SUM(amount), 0) as total FROM bill_payments WHERE ${inDay('created_at')}`, [yB.startUtc, yB.endUtcExclusive]).catch(() => ({ total: 0 })),
@@ -262,6 +274,28 @@ export async function GET(request) {
         WHERE ${billDay.sql}
           AND LOWER(COALESCE(status,'')) IN ('paid','reopened')
       `, billDay.params).catch(() => ({ total: 0 })),
+      db.get(`
+        SELECT COUNT(*) as c
+        FROM orders
+        WHERE ${cancelledOrderDay.sql}
+          AND LOWER(COALESCE(status,'')) IN ('cancelled','canceled')
+      `, cancelledOrderDay.params).catch(() => ({ c: 0 })),
+      db.get(`
+        SELECT COUNT(*) as c
+        FROM bills
+        WHERE ${cancelledBillDay.sql}
+          AND LOWER(COALESCE(status,'')) IN ('void','voided','cancelled','canceled')
+      `, cancelledBillDay.params).catch(() => ({ c: 0 })),
+      db.get(`
+        SELECT COUNT(*) as c
+        FROM kots
+        WHERE ${cancelledKotDay.sql}
+          AND (
+            LOWER(COALESCE(status,'')) = 'cancelled'
+            OR COALESCE(voided, 0) = 1
+            OR LOWER(COALESCE(kot_type,'')) = 'cancellation'
+          )
+      `, cancelledKotDay.params).catch(() => ({ c: 0 })),
     ]);
 
     let sales = n(todaySalesRow?.total);
@@ -351,7 +385,7 @@ export async function GET(request) {
       const amt = n(o.amount);
       activity.push({
         type: 'order_created',
-        text: `Open · ${o.order_number}${o.table_number ? ` · Table ${o.table_number}` : ''} · ${String(o.status || '').replace(/_/g, ' ')}${amt ? ` · Rs ${amt.toFixed(0)}` : ''}`,
+        text: `${o.table_number ? 'Open' : orderTypeLabel(o)} · ${o.order_number}${o.table_number ? ` · Table ${o.table_number}` : ''} · ${String(o.status || '').replace(/_/g, ' ')}${amt ? ` · Rs ${amt.toFixed(0)}` : ''}`,
         at: o.updated_at || o.created_at,
       });
     }
@@ -359,19 +393,19 @@ export async function GET(request) {
       if (seenOrderIds.has(o.id)) continue;
       activity.push({
         type: 'order_created',
-        text: `Order ${o.order_number} ${o.status === 'completed' ? 'completed' : 'created'}${o.table_number ? ` · Table ${o.table_number}` : o.order_type ? ` · ${o.order_type}` : ''}`,
+        text: `Order ${o.order_number} ${o.status === 'completed' ? 'completed' : 'created'} · ${o.table_number ? `Table ${o.table_number}` : orderTypeLabel(o)}`,
         at: o.created_at,
       });
     }
     for (const k of recentKots || []) {
       activity.push({
         type: 'kitchen_ready',
-        text: `KOT ${k.kot_number || k.id} sent${k.table_number ? ` · Table ${k.table_number}` : ''}`,
+        text: `KOT ${k.kot_number || k.id} sent · ${k.table_number ? `Table ${k.table_number}` : 'Takeaway'}`,
         at: k.printed_at || k.created_at,
       });
     }
     for (const k of completedTickets || []) {
-      activity.push({ type: 'kitchen_ready', text: `Kitchen ticket ready${k.table_number ? ` for Table ${k.table_number}` : ''}`, at: k.completed_at });
+      activity.push({ type: 'kitchen_ready', text: `Kitchen ticket ready for ${k.table_number ? `Table ${k.table_number}` : 'Takeaway'}`, at: k.completed_at });
     }
     for (const r of checkedInReservations || []) {
       activity.push({ type: 'reservation_checked_in', text: `${r.name} checked in`, at: r.checked_in_at });
@@ -462,6 +496,9 @@ export async function GET(request) {
           floorOpen: { value: floorOpen },
           refundsToday: { value: activeDaySummary ? n(activeDaySummary.sales?.refunds) : n(refundsTodayRow?.total), count: activeDaySummary ? 0 : n(refundsTodayRow?.c) },
           discountsToday: { value: activeDaySummary ? n(activeDaySummary.sales?.discounts) : n(discountsTodayRow?.total) },
+          cancelledOrdersToday: { value: n(cancelledOrdersTodayRow?.c) },
+          cancelledBillsToday: { value: n(cancelledBillsTodayRow?.c) },
+          cancelledKotsToday: { value: n(cancelledKotsTodayRow?.c) },
         },
         needsAttention: needsAttention.slice(0, 10),
         activity: activityTrimmed,

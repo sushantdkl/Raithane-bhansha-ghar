@@ -26,24 +26,14 @@ async function withDb(run) {
   }
 }
 
-test('a stale day with no unresolved work closes automatically on the next status request', async () => withDb(async (db) => {
+test('a stale day remains open until staff enter a physical cash count', async () => withDb(async (db) => {
   const opened = await openBusinessDay(db, { business_date: yesterday, opening_cash: 500 }, actor);
   const context = await businessDayContext(db);
-  assert.equal(context.current, null);
-  assert.equal(context.previous.id, opened.id);
-  assert.equal(context.previous.status, 'closed');
-  assert.equal(Number(context.previous.counted_cash), 500);
-  const audit = await db.get(`SELECT action FROM business_day_audit WHERE business_day_id=? ORDER BY id DESC LIMIT 1`, [opened.id]);
-  assert.equal(audit.action, 'business_day_auto_closed');
-
-  const todayDay = await openBusinessDay(db, { business_date: getNepaliDateString(), opening_cash: 500 }, actor);
-  const twoDaysAgo = new Date(`${yesterday}T12:00:00+05:45`);
-  twoDaysAgo.setUTCDate(twoDaysAgo.getUTCDate() - 1);
-  const staleDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu' }).format(twoDaysAgo);
-  await db.run(`UPDATE business_days SET business_date=? WHERE id=?`, [staleDate, todayDay.id]);
-  await db.run(`INSERT INTO orders (order_number,status,business_day_id,created_at) VALUES ('AUTO-BLOCK','pending',?,CURRENT_TIMESTAMP)`, [todayDay.id]);
-  const blocked = await businessDayContext(db);
-  assert.equal(blocked.current.id, todayDay.id);
-  assert.equal(blocked.current.isStale, true);
-  assert.ok(blocked.activeSession);
+  assert.equal(context.current.id, opened.id);
+  assert.equal(context.current.status, 'open');
+  assert.equal(context.current.isStale, true);
+  assert.equal(context.current.counted_cash, null);
+  assert.ok(context.activeSession);
+  const autoCloseAudit = await db.get(`SELECT id FROM business_day_audit WHERE business_day_id=? AND action='business_day_auto_closed'`, [opened.id]);
+  assert.equal(autoCloseAudit, undefined);
 }));

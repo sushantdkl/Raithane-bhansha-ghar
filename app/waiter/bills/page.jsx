@@ -3,13 +3,14 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useAuth } from '@/lib/auth-context'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Search, Printer, Receipt, ChevronRight } from 'lucide-react'
+import { ArrowLeft, Search, Printer, Receipt, ChevronRight, QrCode } from 'lucide-react'
 import { useToast } from '@/components/ui/toast'
 import { friendlyFromError } from '@/lib/friendly-message'
 import { formatNepalDateTime } from '@/lib/report-dates.js'
 import { printFinalBill } from '@/lib/pos-print.js'
 import { receiptFromBillDetail } from '@/lib/bill-receipt.js'
 import OperationalDateFilter from '@/components/ui/operational-date-filter'
+import PaymentQrModal from '@/components/waiter/payment-qr-modal'
 import { operationalDateRange } from '@/lib/operational-date-range'
 
 const TABS = [
@@ -43,6 +44,11 @@ export default function WaiterBillsPage() {
   const [busyId, setBusyId] = useState(null)
   const [settings, setSettings] = useState({})
   const [datePreset, setDatePreset] = useState('today')
+  // The bill whose payment QR is on screen, held by id rather than as a copied
+  // row: this list refreshes every ten seconds, so reading the live row keeps
+  // the amount on the guest's screen correct even if the cashier takes part of
+  // the payment while the code is up.
+  const [qrBillId, setQrBillId] = useState(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -78,6 +84,13 @@ export default function WaiterBillsPage() {
     const t = setInterval(load, 10000)
     return () => clearInterval(t)
   }, [load])
+
+  const qrBill = qrBillId ? bills.find((b) => b.id === qrBillId) || null : null
+
+  // Switching list changes which bills are loaded; without dropping the
+  // selection, a code closed under one tab would reappear on its own when the
+  // same bill came back into view under another.
+  const closeQrAnd = (fn) => (value) => { setQrBillId(null); fn(value) }
 
   const printBill = async (bill) => {
     setBusyId(bill.id)
@@ -115,7 +128,7 @@ export default function WaiterBillsPage() {
             <button
               key={t.id}
               type="button"
-              onClick={() => setTab(t.id)}
+              onClick={() => closeQrAnd(setTab)(t.id)}
               className={`shrink-0 h-9 px-3 rounded-xl text-sm font-semibold ${tab === t.id ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'}`}
             >
               {t.label}{counts[t.id] != null ? ` (${counts[t.id]})` : ''}
@@ -127,7 +140,7 @@ export default function WaiterBillsPage() {
             <button
               key={c.id}
               type="button"
-              onClick={() => setChannel(c.id)}
+              onClick={() => closeQrAnd(setChannel)(c.id)}
               className={`shrink-0 h-8 px-3 rounded-full text-xs font-semibold border ${
                 channel === c.id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200'
               }`}
@@ -185,6 +198,21 @@ export default function WaiterBillsPage() {
                 </div>
                 <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />
               </button>
+              {/*
+                * Only for bills with money still on them — offering a payment
+                * QR against a settled bill invites a guest to pay twice.
+                */}
+              {Number(bill.balance || 0) > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setQrBillId(bill.id)}
+                  className="h-10 w-10 rounded-xl bg-indigo-50 flex items-center justify-center shrink-0"
+                  title={`Show payment QR for Rs ${Number(bill.balance).toFixed(0)}`}
+                  aria-label={`Show payment QR for bill ${bill.billNumber || bill.orderNumber}`}
+                >
+                  <QrCode className="w-4 h-4 text-indigo-700" />
+                </button>
+              )}
               <button
                 type="button"
                 disabled={busyId === bill.id}
@@ -198,6 +226,15 @@ export default function WaiterBillsPage() {
           ))
         )}
       </div>
+
+      {qrBill && (
+        <PaymentQrModal
+          request={apiCall}
+          bill={qrBill}
+          settings={settings}
+          onClose={() => setQrBillId(null)}
+        />
+      )}
     </div>
   )
 }

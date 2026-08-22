@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import AdminLayout from '@/components/admin/admin-layout';
-import { Calendar, Download, RotateCcw, Search } from 'lucide-react';
+import { AlertTriangle, Calendar, Download, RotateCcw, Search } from 'lucide-react';
 import {
   QuickChips, KpiCards, ChartCard, ChartGrid, BarChart, TrendChart, RankBars,
   ScatterChart, BusinessInsights, DataTable, DataNotes, formatValue,
@@ -71,10 +71,34 @@ const TABS = [
 
 const PERIODS = [
   { id: 'today', label: 'Today' },
+  { id: 'yesterday', label: 'Yesterday' },
   { id: 'week', label: 'Last 7 days' },
+  { id: 'last30', label: 'Last 30 days' },
   { id: 'month', label: 'This month' },
+  { id: 'last_month', label: 'Last month' },
+  { id: 'year', label: 'This year' },
   { id: 'custom', label: 'Custom' },
 ];
+
+/**
+ * One line per tab, in the owner's language rather than the schema's, shown
+ * above the figures. The tab names alone ("Finance", "Tables") do not say what
+ * question the tab answers, and getting that wrong sends someone reading the
+ * Menu tab looking for stock levels.
+ */
+const TAB_GUIDE = {
+  overview: 'How trading went overall.',
+  sales: 'What sold, and how the money came in.',
+  finance: 'Revenue against operating expenses.',
+  orders: 'How orders flowed through the kitchen.',
+  menu: 'Which dishes earn their place.',
+  inventory: 'Stock bought, used and wasted.',
+  customers: 'Who is coming back, and what they spend.',
+  employees: 'Who served what, and how fast.',
+  tables: 'How hard each table works.',
+  reservations: 'Bookings and how they turned out.',
+  suppliers: 'Where purchase spend goes.',
+};
 
 const allZero = (series) => !series?.length || series.every((d) => !d.value);
 
@@ -317,9 +341,9 @@ export default function ReportsPage() {
 
         {data && (
           <div className={`space-y-6 ${loading ? 'opacity-60' : ''}`}>
+            <ReportScope data={data} tab={tab} filters={filters} options={options} />
             <QuickChips chips={data.chips} />
             <KpiCards kpis={data.kpis} />
-            <ReportContents data={data} />
             <TabCharts tab={tab} data={data} />
             <BusinessInsights insights={data.insights} />
             {(data.tables || (data.table ? [{ id: 'detail', ...data.table }] : [])).map((t) => (
@@ -329,6 +353,7 @@ export default function ReportsPage() {
                 columns={t.columns}
                 rows={t.rows}
                 empty={t.empty}
+                accent={t.accent}
                 truncated={t.truncated}
                 limit={t.limit}
                 onExportAll={() => fetchFullTable(t.id)}
@@ -428,27 +453,51 @@ function buildReportWorkbook({ tabLabel, period, filters, data }) {
   return `<!doctype html><html><head><meta charset="utf-8" /></head><body><table>${sections.join('')}</table></body></html>`;
 }
 
-function ReportContents({ data }) {
+/**
+ * What the numbers below are counting, in a sentence.
+ *
+ * This strip used to report KPI / chart / table / row counts — true, but they
+ * describe the page rather than the business, and an owner opening Reports has
+ * no use for "Charts 4". What they do need to know before trusting a figure is
+ * which dates it covers, whether a filter is narrowing it, and whether any
+ * table on screen is showing only part of its rows. That is what it says now.
+ */
+function ReportScope({ data, tab, filters, options }) {
   const tables = data.tables || (data.table ? [data.table] : []);
-  const chartCount = Object.keys(data.charts || {}).length;
-  const rowCount = tables.reduce((sum, table) => sum + (table.rows?.length || 0), 0);
-  const capped = tables.filter((table) => table.truncated).length;
-  const items = [
-    ['KPIs', data.kpis?.length || 0],
-    ['Charts', chartCount],
-    ['Tables', tables.length],
-    ['Rows shown', rowCount],
-    ['Capped tables', capped],
-  ];
+  const capped = tables.filter((table) => table.truncated);
+
+  const day = (options?.businessDays || []).find((d) => String(d.id) === String(filters.businessDayId));
+  const employee = (options?.employees || []).find((e) => String(e.id) === String(filters.employeeId));
+  const category = (options?.categories || []).find((c) => String(c.id) === String(filters.categoryId));
+  const group = (options?.foodGroups || []).find((g) => String(g.id) === String(filters.foodGroup));
+
+  const narrowedBy = [
+    employee && `${employee.name} only`,
+    group && `${group.label} only`,
+    category && `${category.name} only`,
+    filters.paymentMethod && `paid by ${filters.paymentMethod}`,
+    filters.orderType && `${orderTypeLabel(filters.orderType)} only`,
+    filters.search && `matching “${filters.search}”`,
+  ].filter(Boolean);
 
   return (
-    <div className="grid gap-px overflow-hidden rounded-2xl border border-gray-200 bg-gray-200 shadow-sm sm:grid-cols-5">
-      {items.map(([label, value]) => (
-        <div key={label} className="bg-white px-4 py-3">
-          <p className="text-xs text-gray-500">{label}</p>
-          <p className="mt-0.5 text-lg font-semibold tabular-nums text-gray-900">{value}</p>
-        </div>
-      ))}
+    <div className="rounded-2xl border border-gray-200 bg-white px-4 py-3.5 shadow-sm sm:px-5">
+      <p className="text-sm text-gray-700">
+        <span className="font-semibold text-gray-900">{TAB_GUIDE[tab] || 'This report'}</span>{' '}
+        {day
+          ? <>Counting <b className="font-semibold text-gray-900">business day {String(day.business_date).slice(0, 10)}</b>{day.status === 'open' ? ' — still open, so the totals will keep moving.' : '.'}</>
+          : <>Counting <b className="font-semibold text-gray-900">{data.range?.label || 'the selected dates'}</b>.</>}
+        {narrowedBy.length > 0 && <> Narrowed to <b className="font-semibold text-gray-900">{narrowedBy.join(', ')}</b>.</>}
+      </p>
+      {capped.length > 0 && (
+        <p className="mt-2 flex items-start gap-1.5 text-xs text-amber-700">
+          <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
+          <span>
+            {capped.map((t) => t.title || t.id).join(' and ')} {capped.length === 1 ? 'is' : 'are'} showing the first{' '}
+            {capped[0].limit} row(s) only. Use the table’s own download, or Export above, for the complete list.
+          </span>
+        </p>
+      )}
     </div>
   );
 }

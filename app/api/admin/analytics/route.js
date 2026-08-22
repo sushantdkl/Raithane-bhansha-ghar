@@ -5,7 +5,7 @@ import { requireAuth, handleRouteError } from '@/lib/api-guard.js';
 import { ensureColumn } from '@/lib/db/schema-helpers.js';
 import { DEFAULT_FOOD_GROUP } from '@/lib/food-groups.js';
 import { composeAnalytics, transactionReport } from '@/lib/analytics.js';
-import { currentBusinessDay, businessDaySummary } from '@/lib/business-days.js';
+import { currentBusinessDay, businessDaySummary, lastCountedSession } from '@/lib/business-days.js';
 
 /**
  * GET /api/admin/analytics
@@ -37,6 +37,9 @@ export async function GET(request) {
     const activeDay = range.period === 'today' ? await currentBusinessDay(db) : null;
     const businessDayId = activeDay?.id || null;
     const activeDaySummary = activeDay ? await businessDaySummary(db, activeDay) : null;
+    // Counted at session close, so it exists for a day whose drawer has already
+    // been counted even while the day itself is still open.
+    const countedSession = activeDay ? await lastCountedSession(db, activeDay.id) : null;
     if (activeDay) {
       range.label = `Current Business Day · ${activeDay.business_date}`;
       range.businessDayId = activeDay.id;
@@ -59,6 +62,8 @@ export async function GET(request) {
       sales: activeDaySummary.sales.billed_total,
       collections: activeDaySummary.collections.total_collected,
       sessionNumber: activeDaySummary.store_session?.session_number || null,
+      countedCash: countedSession?.counted_cash ?? activeDay.counted_cash ?? null,
+      cashCount: countedSession?.cash_count || null,
     } : null });
   } catch (error) {
     return handleRouteError(error, 'Failed to build analytics.');

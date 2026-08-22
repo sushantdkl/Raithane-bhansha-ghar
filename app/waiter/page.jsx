@@ -5,9 +5,10 @@ import { useAuth } from '@/lib/auth-context'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
   Bell, BellRing, Plus, Search, Users, Clock, Receipt, X, ChefHat, Banknote, Calendar,
-  LayoutGrid, AlertTriangle, UserCheck, Star, CheckCircle, Trash2, ClipboardList,
+  LayoutGrid, AlertTriangle, UserCheck, Star, CheckCircle, Trash2, ClipboardList, QrCode,
 } from 'lucide-react'
 import WastageModal from '@/components/inventory/wastage-modal'
+import PaymentQrModal from '@/components/waiter/payment-qr-modal'
 import WastageHistoryModal from '@/components/inventory/wastage-history-modal'
 import {
   formatElapsed,
@@ -59,6 +60,7 @@ function WaiterDashboardInner() {
   const { user, apiCall, logout, loading: authLoading, token } = useAuth()
   const { alert } = useConfirm()
   const [showWastageLog, setShowWastageLog] = useState(false)
+  const [showPaymentQr, setShowPaymentQr] = useState(false)
   const [showWastageHistory, setShowWastageHistory] = useState(false)
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -528,6 +530,16 @@ function WaiterDashboardInner() {
           </button>
           <button
             type="button"
+            onClick={() => setShowPaymentQr(true)}
+            className="h-11 px-2.5 rounded-xl flex flex-col items-center justify-center gap-0.5 min-w-[3.25rem] bg-indigo-50 text-indigo-700"
+            aria-label="Show payment QR"
+            title="Show payment QR"
+          >
+            <QrCode className="w-4 h-4" />
+            <span className="text-[9px] font-semibold leading-none">Pay QR</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setShowWastageHistory(true)}
             className="h-11 px-2.5 rounded-xl flex flex-col items-center justify-center gap-0.5 min-w-[3.25rem] bg-slate-100 text-slate-700"
             aria-label="View wastage"
@@ -941,6 +953,7 @@ function WaiterDashboardInner() {
         </div>
       )}
 
+      {showPaymentQr && <PaymentQrModal request={apiCall} onClose={() => setShowPaymentQr(false)} />}
       {showWastageLog && <WastageModal request={apiCall} onClose={() => setShowWastageLog(false)} />}
       {showWastageHistory && <WastageHistoryModal request={apiCall} onClose={() => setShowWastageHistory(false)} />}
     </div>

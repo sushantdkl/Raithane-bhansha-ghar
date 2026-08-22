@@ -12,6 +12,9 @@ import { useToast } from '@/components/ui/toast';
 import DateInput from '@/components/ui/date-input.jsx';
 
 const money = (value) => `Rs ${Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const cashCountTotal = (counts) => Object.entries(counts).reduce((total, [denomination, quantity]) => (
+  total + Number(denomination) * Number(quantity || 0)
+), 0);
 const nepalToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu' }).format(new Date());
 const dateOnly = (value) => {
   if (!value) return '';
@@ -42,13 +45,14 @@ export default function BusinessDaysPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [opening, setOpening] = useState({ business_date: nepalToday(), opening_cash: '', opening_note: '', opening_cash_reason: '', opening_cash_note: '' });
-  const [countedCash, setCountedCash] = useState('');
+  const [cashCount, setCashCount] = useState({});
   const [closingNote, setClosingNote] = useState('');
   const [forceMode, setForceMode] = useState(false);
   const [forceReason, setForceReason] = useState('');
   const [selected, setSelected] = useState(null);
   const [confirmNextDay, setConfirmNextDay] = useState(false);
   const [staleReason, setStaleReason] = useState('');
+  const countedCash = useMemo(() => Object.keys(cashCount).length ? String(cashCountTotal(cashCount)) : '', [cashCount]);
 
   const load = useCallback(async ({ quiet = false } = {}) => {
     if (!quiet) setLoading(true);
@@ -108,11 +112,11 @@ export default function BusinessDaysPage() {
     setBusy(true);
     try {
       await apiJson('/api/admin/business-days', { method: 'PUT', body: JSON.stringify({
-        counted_cash: Number(countedCash), closing_note: closingNote.trim() || null,
+        counted_cash: Number(countedCash), cash_count: cashCount, closing_note: closingNote.trim() || null,
         force, force_close_reason: force ? forceReason.trim() : null,
       }) });
       addToast(friendlyMessage('save_success', { description: force ? 'Business day force closed.' : 'Business day closed.' }));
-      setCountedCash(''); setClosingNote(''); setForceMode(false); setForceReason('');
+      setCashCount({}); setClosingNote(''); setForceMode(false); setForceReason('');
       await load({ quiet: true });
     } catch (error) {
       const blockerText = error?.blockers?.items?.map((item) => `${item.count} ${item.label}`).join(', ');
@@ -162,21 +166,28 @@ export default function BusinessDaysPage() {
       {loading ? <div className="h-64 animate-pulse border border-gray-200 bg-white" /> : !context?.activeSession ? <OpeningForm context={context} opening={opening} setOpening={setOpening} busy={busy} onSubmit={openDay} confirmNextDay={confirmNextDay} setConfirmNextDay={setConfirmNextDay} /> : <>
         <div className="mb-6 border border-emerald-200 bg-emerald-50 px-4 py-4 sm:px-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex items-start gap-3"><div className="mt-0.5 flex h-9 w-9 items-center justify-center bg-emerald-700 text-white"><UnlockKeyhole className="h-4 w-4" /></div><div><p className="text-xs font-semibold uppercase text-emerald-700">Business Day Open</p><p className="text-lg font-bold text-gray-950">{formatDate(context.current.business_date)}</p></div></div>
+            <div className="flex items-start gap-3"><div className="mt-0.5 flex h-9 w-9 items-center justify-center bg-emerald-700 text-white"><UnlockKeyhole className="h-4 w-4" /></div><div><p className="text-xs font-semibold uppercase text-emerald-700">Business Day Open</p><p className="text-lg font-bold text-emerald-950">{formatDate(context.current.business_date)}</p></div></div>
             <div className="grid grid-cols-2 gap-x-8 gap-y-2 text-sm sm:grid-cols-3"><Status label="Opened" value={formatTime(context.current.opened_at)} /><Status label="Opened By" value={context.current.opened_by_name || 'Administrator'} /><Status label="Opening Cash" value={money(context.current.opening_cash)} /></div>
           </div>
         </div>
 
+        <NotesPanel className="mb-6" notes={[
+          (context.activeSession?.opening_note || context.current.opening_note) && { label: 'Opening Note', text: context.activeSession?.opening_note || context.current.opening_note },
+          context.previous?.closing_note && { label: `Closing Note · ${formatDate(context.previous.business_date)}`, text: context.previous.closing_note },
+          context.current.force_closed && context.current.force_close_reason && { label: 'Force-Close Reason', text: context.current.force_close_reason, tone: 'warn' },
+        ].filter(Boolean)} />
+
         <div className="border border-gray-200 bg-white px-4 py-6 sm:px-6 lg:px-8">
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-5"><div><h2 className="text-xl font-bold text-gray-950">Business day closing</h2><p className="mt-1 text-sm text-gray-500">Review the entire day before closing. Figures refresh from operational and accounting records.</p></div><button type="button" onClick={() => load({ quiet: true })} className="inline-flex h-9 items-center gap-2 border border-gray-300 px-3 text-sm font-medium text-gray-700 hover:bg-gray-50"><RefreshCw className="h-4 w-4" />Refresh figures</button></div>
-          {summary && <ClosingSummary summary={summary} countedCash={countedCash} onCountedCashChange={setCountedCash} interactive />}
+          {summary && <ClosingSummary summary={summary} countedCash={countedCash} cashCount={cashCount} onCashCountChange={setCashCount} interactive />}
           <div className="border-t border-gray-200 pt-6">
-            <label className="block"><span className="mb-2 block text-sm font-semibold text-gray-900">Closing Note <span className="font-normal text-gray-500">optional</span></span><textarea value={closingNote} onChange={(event) => setClosingNote(event.target.value)} rows={3} maxLength={1000} className="w-full border border-gray-300 px-3 py-2 text-sm outline-none focus:border-gray-900" placeholder="Handover details or notes for management" /></label>
+            <label className="block"><span className="mb-2 block text-sm font-semibold text-gray-900">Closing Note <span className={`font-normal ${difference != null && Math.abs(difference) >= 0.01 ? 'text-rose-700' : 'text-gray-500'}`}>{difference != null && Math.abs(difference) >= 0.01 ? 'required for a difference' : 'optional when matched'}</span></span><textarea value={closingNote} onChange={(event) => setClosingNote(event.target.value)} rows={3} maxLength={1000} required={difference != null && Math.abs(difference) >= 0.01} aria-describedby={difference != null && Math.abs(difference) >= 0.01 ? 'closing-note-help' : undefined} className="w-full border border-gray-300 px-3 py-2 text-base outline-none focus:border-gray-900" placeholder={difference != null && Math.abs(difference) >= 0.01 ? 'Explain the shortage or overage before closing' : 'Handover details or notes for management'} /></label>
+            {difference != null && Math.abs(difference) >= 0.01 && !closingNote.trim() && <p id="closing-note-help" className="mt-2 text-sm font-medium text-rose-700">Add a note explaining the cash difference to enable closing.</p>}
             <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
               <div className="text-sm text-gray-600">{difference == null ? 'Enter counted cash to complete reconciliation.' : <span className="font-semibold">Difference: {Math.abs(difference) < 0.005 ? 'MATCHED' : difference < 0 ? `SHORT ${money(Math.abs(difference))}` : `OVER ${money(difference)}`}</span>}</div>
-              <div className="flex flex-wrap gap-2">{!isCashier && <button type="button" onClick={() => setForceMode((value) => !value)} className="h-11 border border-gray-300 px-4 text-sm font-semibold text-gray-700 hover:bg-gray-50">{forceMode ? 'Cancel force close' : 'Force close'}</button>}<button type="button" disabled={busy || countedCash === '' || !summary?.blockers?.canCloseNormally} onClick={() => closeDay(false)} className="inline-flex h-11 items-center gap-2 bg-gray-950 px-5 text-sm font-semibold text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-40"><LockKeyhole className="h-4 w-4" />Close Store Session</button></div>
+              <div className="flex flex-wrap gap-2">{!isCashier && <button type="button" onClick={() => setForceMode((value) => !value)} className="h-11 border border-gray-300 px-4 text-sm font-semibold text-gray-700 hover:bg-gray-50">{forceMode ? 'Cancel force close' : 'Force close'}</button>}<button type="button" disabled={busy || countedCash === '' || (Math.abs(difference || 0) >= 0.01 && !closingNote.trim()) || !summary?.blockers?.canCloseNormally} onClick={() => closeDay(false)} className="inline-flex h-11 items-center gap-2 bg-gray-950 px-5 text-sm font-semibold text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-40"><LockKeyhole className="h-4 w-4" />Close Store Session</button></div>
             </div>
-            {!isCashier && forceMode && <div className="mt-4 border border-amber-300 bg-amber-50 p-4"><div className="flex gap-2 text-sm text-amber-900"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /><p>Force close preserves unresolved orders, KOTs and bills. They will be explicitly carried into the next opened business day.</p></div><label className="mt-3 block"><span className="mb-1 block text-sm font-semibold text-amber-950">Required reason</span><textarea value={forceReason} onChange={(event) => setForceReason(event.target.value)} rows={2} maxLength={1000} className="w-full border border-amber-400 bg-white px-3 py-2 text-sm outline-none focus:border-amber-700" /></label><button type="button" disabled={busy || countedCash === '' || !forceReason.trim()} onClick={() => closeDay(true)} className="mt-3 inline-flex h-11 items-center gap-2 bg-amber-700 px-5 text-sm font-semibold text-white hover:bg-amber-800 disabled:opacity-40"><AlertTriangle className="h-4 w-4" />Force Close Business Day</button></div>}
+            {!isCashier && forceMode && <div className="mt-4 border border-amber-300 bg-amber-50 p-4"><div className="flex gap-2 text-sm text-amber-900"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /><p>Force close preserves unresolved orders, KOTs and bills. They will be explicitly carried into the next opened business day.</p></div><label className="mt-3 block"><span className="mb-1 block text-sm font-semibold text-amber-950">Required reason</span><textarea value={forceReason} onChange={(event) => setForceReason(event.target.value)} rows={2} maxLength={1000} className="w-full border border-amber-400 bg-white px-3 py-2 text-base outline-none focus:border-amber-700" /></label><button type="button" disabled={busy || countedCash === '' || (Math.abs(difference || 0) >= 0.01 && !closingNote.trim()) || !forceReason.trim()} onClick={() => closeDay(true)} className="mt-3 inline-flex h-11 items-center gap-2 bg-amber-700 px-5 text-sm font-semibold text-white hover:bg-amber-800 disabled:opacity-40"><AlertTriangle className="h-4 w-4" />Force Close Business Day</button></div>}
           </div>
         </div>
       </>}
@@ -184,7 +195,7 @@ export default function BusinessDaysPage() {
       <History rows={history} onSelect={inspectDay} />
     </main>
 
-    <Dialog open={Boolean(selected)} onOpenChange={(open) => { if (!open) setSelected(null); }}><DialogContent className="sm:max-w-6xl" onClose={() => setSelected(null)}><DialogHeader><DialogTitle>Closing Report Â· {formatDate(selected?.day?.business_date)}</DialogTitle></DialogHeader><DayNotes day={selected?.day} />{selected?.summary && <div className="mt-6"><ClosingSummary summary={selected.summary} countedCash={selected.day?.counted_cash ?? ''} /></div>}<div className="mt-6 flex justify-end"><button type="button" onClick={() => window.print()} className="inline-flex h-10 items-center gap-2 border border-gray-300 px-4 text-sm font-semibold"><Printer className="h-4 w-4" />Print</button></div></DialogContent></Dialog>
+    <Dialog open={Boolean(selected)} onOpenChange={(open) => { if (!open) setSelected(null); }}><DialogContent className="sm:max-w-6xl" onClose={() => setSelected(null)}><DialogHeader><DialogTitle>Closing Report Â· {formatDate(selected?.day?.business_date)}</DialogTitle></DialogHeader><NotesPanel notes={dayNotes(selected?.day)} audit={selected?.audit} />{selected?.summary && <div className="mt-6"><ClosingSummary summary={selected.summary} countedCash={selected.day?.counted_cash ?? ''} /></div>}<div className="mt-6 flex justify-end"><button type="button" onClick={() => window.print()} className="inline-flex h-10 items-center gap-2 border border-gray-300 px-4 text-sm font-semibold"><Printer className="h-4 w-4" />Print</button></div></DialogContent></Dialog>
   </AdminLayout>;
 }
 
@@ -216,7 +227,7 @@ function OpeningForm({ context, opening, setOpening, busy, onSubmit, confirmNext
       {storeClosed && !isNewDay && <div className="border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"><strong className="font-semibold">Business Day {formatDate(currentDate)} is still current.</strong> Reopen the store to continue this day.</div>}
       {isNewDay && <div className="border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"><strong className="font-semibold">It&apos;s now {formatDate(suggestedNextDate)} in Nepal.</strong> Business Day {formatDate(currentDate)} is from an earlier date. Open today&apos;s business day below.{canContinueStale ? ` Use the stale-day notice above only if the previous night shift is genuinely still being finished.` : ''}</div>}
       <div className="grid gap-4 sm:grid-cols-2"><label><span className="mb-1.5 block text-sm font-semibold text-gray-800">Business Date</span><DateInput required value={displayDate || ''} disabled={storeClosed} onChange={(v) => setOpening((value) => ({ ...value, business_date: v }))} className="h-12 w-full border border-gray-300 px-3 text-base outline-none focus:border-gray-950 disabled:bg-gray-100" /></label><div><span className="mb-1.5 block text-sm font-semibold text-gray-800">{storeClosed ? 'Current Business Day' : 'Previous Business Day'}</span><div className="flex h-12 items-center border border-gray-200 bg-gray-50 px-3 text-sm text-gray-700">{storeClosed && context?.current ? <><CircleCheck className="mr-2 h-4 w-4 text-emerald-600" />{formatDate(context.current.business_date)} · Store closed</> : context?.previous ? <><CircleCheck className="mr-2 h-4 w-4 text-emerald-600" />{formatDate(context.previous.business_date)} · Closed</> : 'No previous business day'}</div></div></div>
-      {previousClosingCash != null && <div className="border-l-4 border-gray-300 bg-gray-50 px-4 py-3"><p className="text-xs font-medium text-gray-500">Previous Closing Cash</p><p className="mt-0.5 text-lg font-semibold tabular-nums text-gray-950">{money(previousClosingCash)}</p><p className="mt-1 text-xs text-gray-500">Reference only. Enter the cash physically present now.</p></div>}
+      {previousClosingCash != null && <div className="border border-gray-200 bg-gray-50 px-4 py-3"><p className="text-xs font-medium text-gray-500">Previous Closing Cash</p><p className="mt-0.5 text-lg font-semibold tabular-nums text-gray-950">{money(previousClosingCash)}</p><p className="mt-1 text-xs text-gray-500">Reference only. Enter the cash physically present now.</p></div>}
       <label><span className="mb-1.5 block text-sm font-semibold text-gray-800">Opening Cash</span><div className="flex h-14 items-center border-2 border-gray-950 px-4"><span className="mr-2 text-lg font-semibold">Rs</span><input type="number" min="0" step="0.01" inputMode="decimal" required value={opening.opening_cash} onChange={(event) => setOpening((value) => ({ ...value, opening_cash: event.target.value }))} className="min-w-0 flex-1 text-2xl font-bold tabular-nums outline-none" placeholder="0.00" /></div><p className="mt-1.5 text-xs text-gray-500">Physical cash available in the drawer. This is not revenue.</p></label>
       {movementRequired && <div className="border border-gray-200 bg-gray-50 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-semibold text-gray-950">{cashDelta < 0 ? 'Cash removed before opening' : 'Cash added before opening'}</p><p className="mt-1 text-xs text-gray-500">{cashDelta < 0 ? `${money(Math.abs(cashDelta))} less than previous closing cash.` : `${money(cashDelta)} more than previous closing cash.`}</p></div><span className="text-sm font-bold tabular-nums text-gray-950">{cashDelta < 0 ? '-' : '+'} {money(Math.abs(cashDelta))}</span></div><div className="mt-3 grid gap-2 sm:grid-cols-2">{movementOptions.map(([value, label]) => <label key={value} className={`flex min-h-11 cursor-pointer items-center gap-2 border px-3 py-2 text-sm font-medium ${opening.opening_cash_reason === value ? 'border-gray-950 bg-white text-gray-950' : 'border-gray-200 bg-white text-gray-700'}`}><input type="radio" name="opening_cash_reason" value={value} checked={opening.opening_cash_reason === value} onChange={(event) => setOpening((state) => ({ ...state, opening_cash_reason: event.target.value }))} />{label}</label>)}</div>{opening.opening_cash_reason === 'other' && <label className="mt-3 block"><span className="mb-1 block text-sm font-semibold text-gray-800">Movement Note</span><textarea rows={2} maxLength={500} value={opening.opening_cash_note} onChange={(event) => setOpening((state) => ({ ...state, opening_cash_note: event.target.value }))} className="w-full border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-gray-950" placeholder="Explain where the cash came from or went" /></label>}</div>}
       <label><span className="mb-1.5 block text-sm font-semibold text-gray-800">Opening Note <span className="font-normal text-gray-500">optional</span></span><textarea rows={3} maxLength={1000} value={opening.opening_note} onChange={(event) => setOpening((value) => ({ ...value, opening_note: event.target.value }))} className="w-full border border-gray-300 px-3 py-2 text-sm outline-none focus:border-gray-950" /></label>
@@ -227,7 +238,17 @@ function OpeningForm({ context, opening, setOpening, busy, onSubmit, confirmNext
   </div>;
 }
 function History({ rows, onSelect }) {
-  return <section className="mt-6 border border-gray-200 bg-white"><div className="border-b border-gray-200 px-5 py-4"><h2 className="text-sm font-semibold text-gray-950">Business Day History</h2></div><div className="overflow-x-auto"><table className="w-full min-w-[980px] text-sm"><thead className="bg-gray-50 text-left text-xs uppercase text-gray-500"><tr>{['Business Date','Opened','Closed','Opened By','Closed By','Opening Cash','Expected','Counted','Difference','Sales','Status'].map((label) => <th key={label} className="px-4 py-3 font-semibold">{label}</th>)}</tr></thead><tbody className="divide-y divide-gray-100">{rows.map((day) => { let snap={};try{snap=JSON.parse(day.closing_snapshot||'{}')}catch{} return <tr key={day.id} onClick={() => onSelect(day.id)} className="cursor-pointer hover:bg-gray-50"><td className="px-4 py-3 font-semibold text-gray-950">{formatDate(day.business_date)}</td><td className="px-4 py-3 text-gray-600">{formatTime(day.opened_at)}</td><td className="px-4 py-3 text-gray-600">{formatTime(day.closed_at)}</td><td className="px-4 py-3 text-gray-600">{day.opened_by_name || '-'}</td><td className="px-4 py-3 text-gray-600">{day.closed_by_name || '-'}</td><td className="px-4 py-3 text-right tabular-nums">{money(day.opening_cash)}</td><td className="px-4 py-3 text-right tabular-nums">{day.expected_cash == null ? '-' : money(day.expected_cash)}</td><td className="px-4 py-3 text-right tabular-nums">{day.counted_cash == null ? '-' : money(day.counted_cash)}</td><td className={`px-4 py-3 text-right font-semibold tabular-nums ${Number(day.cash_difference)<0?'text-rose-700':Number(day.cash_difference)>0?'text-amber-700':'text-emerald-700'}`}>{day.cash_difference==null?'-':money(day.cash_difference)}</td><td className="px-4 py-3 text-right tabular-nums">{money(snap?.sales?.billed_total)}</td><td className="px-4 py-3"><span className={`inline-flex items-center gap-1 text-xs font-semibold ${day.status==='open'?'text-emerald-700':'text-gray-600'}`}>{day.status==='open'?<UnlockKeyhole className="h-3.5 w-3.5"/>:<LockKeyhole className="h-3.5 w-3.5"/>}{day.force_closed?'Force closed':day.status}</span></td></tr>;})}{rows.length===0&&<tr><td colSpan={11} className="px-4 py-10 text-center text-gray-500">No business day history yet.</td></tr>}</tbody></table></div></section>;
+  return <section className="mt-6 border border-gray-200 bg-white"><div className="border-b border-gray-200 px-5 py-4"><h2 className="text-sm font-semibold text-gray-950">Business Day History</h2></div><div className="overflow-x-auto"><table className="w-full min-w-[1120px] text-sm"><thead className="bg-gray-50 text-left text-xs uppercase text-gray-500"><tr>{['Business Date','Opened','Closed','Opened By','Closed By','Opening Cash','Expected','Counted','Difference','Sales','Notes','Status'].map((label) => <th key={label} className="px-4 py-3 font-semibold">{label}</th>)}</tr></thead><tbody className="divide-y divide-gray-100">{rows.map((day) => { let snap={};try{snap=JSON.parse(day.closing_snapshot||'{}')}catch{} return <tr key={day.id} onClick={() => onSelect(day.id)} className="cursor-pointer hover:bg-gray-50"><td className="px-4 py-3 font-semibold text-gray-950">{formatDate(day.business_date)}</td><td className="px-4 py-3 text-gray-600">{formatTime(day.opened_at)}</td><td className="px-4 py-3 text-gray-600">{formatTime(day.closed_at)}</td><td className="px-4 py-3 text-gray-600">{day.opened_by_name || '-'}</td><td className="px-4 py-3 text-gray-600">{day.closed_by_name || '-'}</td><td className="px-4 py-3 text-right tabular-nums">{money(day.opening_cash)}</td><td className="px-4 py-3 text-right tabular-nums">{day.expected_cash == null ? '-' : money(day.expected_cash)}</td><td className="px-4 py-3 text-right tabular-nums">{day.counted_cash == null ? '-' : money(day.counted_cash)}</td><td className={`px-4 py-3 text-right font-semibold tabular-nums ${Number(day.cash_difference)<0?'text-rose-700':Number(day.cash_difference)>0?'text-amber-700':'text-emerald-700'}`}>{day.cash_difference==null?'-':money(day.cash_difference)}</td><td className="px-4 py-3 text-right tabular-nums">{money(snap?.sales?.billed_total)}</td><td className="px-4 py-3 align-top"><DayNotesCell day={day} /></td><td className="px-4 py-3"><span className={`inline-flex items-center gap-1 text-xs font-semibold ${day.status==='open'?'text-emerald-700':'text-gray-600'}`}>{day.status==='open'?<UnlockKeyhole className="h-3.5 w-3.5"/>:<LockKeyhole className="h-3.5 w-3.5"/>}{day.force_closed?'Force closed':day.status}</span></td></tr>;})}{rows.length===0&&<tr><td colSpan={12} className="px-4 py-10 text-center text-gray-500">No business day history yet.</td></tr>}</tbody></table></div></section>;
+}
+
+function DayNotesCell({ day }) {
+  const notes = [
+    day.opening_note && ['Open', day.opening_note],
+    day.force_closed && day.force_close_reason && ['Force', day.force_close_reason],
+    day.closing_note && ['Close', day.closing_note],
+  ].filter(Boolean);
+  if (!notes.length) return <span className="text-gray-400">-</span>;
+  return <div className="max-w-60 space-y-1">{notes.map(([label, text]) => <p key={label} className="truncate text-xs" title={text}><span className="font-semibold text-gray-700">{label}:</span> <span className="text-gray-600">{text}</span></p>)}</div>;
 }
 
 function StaleBanner({ businessDate, reason, setReason, busy, onContinue }) {
@@ -235,7 +256,7 @@ function StaleBanner({ businessDate, reason, setReason, busy, onContinue }) {
     <div className="flex gap-3"><AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-700" />
       <div className="flex-1">
         <p className="text-sm font-semibold text-rose-900">Business Day {formatDate(businessDate)} is still open from a previous Nepal date.</p>
-        <p className="mt-1 text-sm text-rose-800">New orders, expenses, payroll, and other new activity are blocked until this day is continued or the next business day is started. Existing orders and KOTs can still be completed, paid, voided, or cancelled.</p>
+        <p className="mt-1 text-sm text-rose-800">New activity is blocked. Count the physical drawer and close this store session now, or enter a reason below to continue the previous shift. The system will not assume counted cash equals expected cash.</p>
         <label className="mt-3 block"><span className="mb-1 block text-sm font-semibold text-rose-950">Reason to continue this day</span><textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} maxLength={500} className="w-full border border-rose-300 bg-white px-3 py-2 text-sm outline-none focus:border-rose-700" placeholder="e.g. Night shift is still settling bills" /></label>
         <button type="button" disabled={busy || !reason.trim()} onClick={onContinue} className="mt-3 inline-flex h-10 items-center gap-2 bg-rose-700 px-4 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-40"><UnlockKeyhole className="h-4 w-4" />Continue This Business Day</button>
       </div>
@@ -245,13 +266,40 @@ function StaleBanner({ businessDate, reason, setReason, busy, onContinue }) {
 
 function Status({ label, value }) { return <div><p className="text-xs font-medium text-emerald-700">{label}</p><p className="mt-0.5 max-w-48 truncate font-semibold text-gray-950">{value}</p></div>; }
 
-function DayNotes({ day }) {
-  if (!day) return null;
-  const items = [
-    day.opening_note && { label: 'Opening Note', text: day.opening_note, tone: 'default' },
+/** The notes a single business day carries, in the order they happen. */
+function dayNotes(day) {
+  if (!day) return [];
+  return [
+    day.opening_note && { label: 'Opening Note', text: day.opening_note },
+    day.closing_note && { label: 'Closing Note', text: day.closing_note },
     day.force_closed && day.force_close_reason && { label: 'Force-Close Reason', text: day.force_close_reason, tone: 'warn' },
-    day.closing_note && { label: 'Closing Note', text: day.closing_note, tone: 'default' },
   ].filter(Boolean);
-  if (!items.length) return null;
-  return <div className="mt-4 space-y-3">{items.map((item) => <div key={item.label} className={`border px-4 py-3 text-sm ${item.tone === 'warn' ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-gray-200 bg-gray-50 text-gray-800'}`}><p className="text-xs font-semibold uppercase tracking-wide opacity-70">{item.label}</p><p className="mt-1 whitespace-pre-wrap">{item.text}</p></div>)}</div>;
+}
+
+/**
+ * Opening and closing notes side by side, with every reason the day recorded
+ * underneath — the whole written record of a business day in one panel.
+ */
+function NotesPanel({ notes = [], audit = [], className = 'mt-4' }) {
+  const reasons = (audit || []).filter((row) => String(row.reason || '').trim());
+  if (!notes.length && !reasons.length) return null;
+  return <section className={`border border-gray-200 bg-gray-50 px-5 py-4 ${className}`}>
+    <h3 className="text-sm font-bold text-gray-950">Notes &amp; closing history</h3>
+    {!!notes.length && <div className="mt-3 grid gap-x-8 gap-y-4 sm:grid-cols-2">
+      {notes.map((note) => <div key={note.label} className={`border-l-2 pl-4 ${note.tone === 'warn' ? 'border-amber-400' : 'border-gray-300'}`}>
+        <p className={`text-[11px] font-semibold uppercase tracking-wide ${note.tone === 'warn' ? 'text-amber-700' : 'text-gray-500'}`}>{note.label}</p>
+        <p className={`mt-1 whitespace-pre-wrap text-sm ${note.tone === 'warn' ? 'text-amber-900' : 'text-gray-800'}`}>{note.text}</p>
+      </div>)}
+    </div>}
+    {!!reasons.length && <div className="mt-4 border-t border-gray-200 pt-3">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Recorded reasons</p>
+      <ul className="mt-2 space-y-1.5">
+        {reasons.map((row) => <li key={row.id} className="text-sm">
+          <span className="font-semibold text-gray-950">{String(row.action || '').replaceAll('_', ' ')}</span>
+          <span className="ml-2 text-gray-500">{row.actor_name || row.actor_full_name || 'System'}:</span>
+          <span className="ml-1 whitespace-pre-wrap text-gray-800">{row.reason}</span>
+        </li>)}
+      </ul>
+    </div>}
+  </section>;
 }

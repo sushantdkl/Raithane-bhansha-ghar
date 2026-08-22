@@ -6,6 +6,7 @@ import { ArrowRight, BadgeDollarSign, ReceiptText, Search, ShoppingBasket } from
 import { BarChart, ChartCard, ChartGrid, RankBars, TrendChart } from '@/components/admin/report-kit';
 import DonutChart, { DEFAULT_COLORS } from '@/components/admin/donut-chart';
 import { financialTone } from '@/lib/financial-tone';
+import CashDenominationTable from '@/components/business-days/cash-denomination-table';
 import {
   CompactMetrics, DashboardSection, Metric, PrimaryKpis, SectionHeading,
   TableWrap, money, percent,
@@ -70,6 +71,7 @@ export function PaymentFinance({ data }) {
   const categoryRows = (sales.byCategory || []).slice(0, 6);
   const reportKpis = sales.reportKpis || [];
   const finance = data.finance;
+  const businessDay = data.businessDayMetrics;
   return (
     <DashboardSection>
       <SectionHeading icon={BadgeDollarSign} tone="emerald" eyebrow="Money control" title="Sales, collections and revenue mix" description="One owner overview for the selected Nepal reporting period. Deeper drilldowns stay inside Reports." />
@@ -105,6 +107,11 @@ export function PaymentFinance({ data }) {
           return <div key={label}><p className="text-xs text-gray-400">{label}</p><p className={`mt-1 truncate text-base font-semibold tabular-nums ${tone === 'positive' ? 'text-emerald-400' : tone === 'negative' ? 'text-rose-400' : 'text-white'}`}>{money(value)}</p></div>;
         })}
       </div>
+      {businessDay?.cashCount && <div className="mt-5 max-w-md rounded-2xl border border-violet-300 bg-violet-50 p-5">
+        <p className="text-xs font-semibold uppercase tracking-wide text-violet-900">Counted Cash{businessDay.sessionNumber ? ` · Session ${businessDay.sessionNumber}` : ''}</p>
+        <CashDenominationTable cashCount={businessDay.cashCount} total={businessDay.countedCash} title={null} className="mt-3" />
+      </div>}
+
       <div className="mt-3 flex flex-wrap gap-4 text-sm font-medium">
         <Link href="/admin/financial-reports?report=pnl" className="inline-flex items-center gap-1 text-gray-600 hover:text-gray-950"><BadgeDollarSign className="h-4 w-4" /> View P&amp;L</Link>
         <Link href="/admin/finance-dashboard" className="inline-flex items-center gap-1 text-gray-600 hover:text-gray-950"><ReceiptText className="h-4 w-4" /> Full finance</Link>

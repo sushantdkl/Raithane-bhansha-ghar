@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '@/lib/auth-context'
 import { useRouter, useParams } from 'next/navigation'
 import {
-  ArrowLeft, Plus, RefreshCw, Send, CreditCard, X, ChefHat, Printer, Ban, Receipt, Users, ArrowLeftRight,
+  ArrowLeft, Plus, RefreshCw, Send, CreditCard, X, ChefHat, Printer, Ban, Receipt, Users, ArrowLeftRight, QrCode,
 } from 'lucide-react'
 import { useToast } from '@/components/ui/toast'
 import { friendlyMessage, friendlyFromError } from '@/lib/friendly-message'
@@ -14,6 +14,7 @@ import { formatElapsed } from '@/lib/restaurant-status'
 import { formatNepalClock } from '@/lib/time-utils'
 import { printKot, printProforma } from '@/lib/pos-print.js'
 import { tableBoardState, computeTableStatusCounts, DashboardTableCard } from '@/components/tables/table-room-board'
+import PaymentQrModal from '@/components/waiter/payment-qr-modal'
 
 const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
 
@@ -84,6 +85,7 @@ export default function WaiterOrderPage() {
   const [confirmBill, setConfirmBill] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)
   const [cancelSentItem, setCancelSentItem] = useState(null)
+  const [showPaymentQr, setShowPaymentQr] = useState(false)
   const [showTablePicker, setShowTablePicker] = useState(false)
   const [pickerTables, setPickerTables] = useState([])
   const [pickerStatusFilter, setPickerStatusFilter] = useState('all')
@@ -502,10 +504,25 @@ export default function WaiterOrderPage() {
               <p className="text-sm font-semibold text-slate-900">Bill {bill.bill_number}</p>
               <p className="text-xs text-slate-500 capitalize">{bill.status} · Rs {Number(bill.grand_total || 0).toFixed(0)}</p>
             </div>
-            <button type="button" onClick={() => router.push('/waiter/bills')} className="text-xs font-semibold text-slate-600 flex items-center gap-1">
-              <Receipt className="w-4 h-4" />
-              Bills
-            </button>
+            <div className="flex items-center gap-2">
+              {/*
+                * The uploaded payment QR, held up for the guest to scan. Nothing
+                * is recorded here — the waiter or cashier confirms the payment
+                * landed and settles the bill the usual way.
+                */}
+              <button
+                type="button"
+                onClick={() => setShowPaymentQr(true)}
+                className="h-9 px-3 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-semibold flex items-center gap-1.5"
+              >
+                <QrCode className="w-4 h-4" />
+                Pay QR
+              </button>
+              <button type="button" onClick={() => router.push('/waiter/bills')} className="text-xs font-semibold text-slate-600 flex items-center gap-1">
+                <Receipt className="w-4 h-4" />
+                Bills
+              </button>
+            </div>
           </div>
         )}
       </div>
@@ -568,6 +585,15 @@ export default function WaiterOrderPage() {
           </div>
         </div>
       </div>
+
+      {showPaymentQr && (
+        <PaymentQrModal
+          request={apiCall}
+          settings={settings}
+          bill={{ billNumber: bill?.bill_number, tableNumber: order.table_number }}
+          onClose={() => setShowPaymentQr(false)}
+        />
+      )}
 
       <ConfirmDialog
         open={confirmBill}

@@ -138,26 +138,69 @@ export function QuickChips({ chips }) {
   );
 }
 
-/** 2. Large KPI cards. */
+/** One KPI card. `sub` is the plain-English gloss on what the figure counts. */
+function KpiCard({ kpi }) {
+  return (
+    <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-6">
+      <p className="text-xs font-medium text-gray-500 sm:text-sm">{kpi.label}</p>
+      <h3 className={`mt-2 truncate text-xl font-bold tabular-nums sm:text-2xl ${kpi.format === 'currency' ? financialToneClass(kpi) : 'text-gray-900'}`} title={String(kpi.value ?? '')}>
+        {formatValue(kpi.value, kpi.format)}
+      </h3>
+      {kpi.sub && <p className="mt-1 text-xs leading-snug text-gray-400" title={kpi.sub}>{kpi.sub}</p>}
+      {kpi.change != null && (
+        <p className={`mt-1 inline-flex items-center gap-1 text-xs font-medium ${kpi.change >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+          {kpi.change >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+          {kpi.change >= 0 ? '+' : ''}{kpi.change}%
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 2. Large KPI cards.
+ *
+ * A tab may hand back a dozen figures — sold, collected, owed — and as one flat
+ * grid they invite comparisons that make no sense against each other. When the
+ * builder tags its KPIs with a `group`, the cards are banded under that heading
+ * so the reader can see which numbers belong to the same question. Untagged
+ * KPIs keep the original single grid.
+ */
 export function KpiCards({ kpis }) {
   if (!kpis?.length) return null;
-  const cols = kpis.length >= 5 ? 'xl:grid-cols-5' : 'lg:grid-cols-4';
+  const gridFor = (list) => (list.length >= 5 ? 'xl:grid-cols-5' : 'lg:grid-cols-4');
+
+  const groups = [];
+  for (const kpi of kpis) {
+    if (!kpi.group) continue;
+    const existing = groups.find((g) => g.name === kpi.group);
+    if (existing) existing.items.push(kpi);
+    else groups.push({ name: kpi.group, items: [kpi] });
+  }
+
+  if (!groups.length) {
+    return (
+      <div className={`grid grid-cols-2 gap-3 sm:gap-5 ${gridFor(kpis)} animate-in fade-in duration-300`}>
+        {kpis.map((kpi) => <KpiCard key={kpi.key} kpi={kpi} />)}
+      </div>
+    );
+  }
+
+  const ungrouped = kpis.filter((kpi) => !kpi.group);
   return (
-    <div className={`grid grid-cols-2 gap-3 sm:gap-5 ${cols} animate-in fade-in duration-300`}>
-      {kpis.map((kpi) => (
-        <div key={kpi.key} className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-6">
-          <p className="text-xs font-medium text-gray-500 sm:text-sm">{kpi.label}</p>
-          <h3 className={`mt-2 truncate text-xl font-bold tabular-nums sm:text-2xl ${kpi.format === 'currency' ? financialToneClass(kpi) : 'text-gray-900'}`} title={String(kpi.value ?? '')}>
-            {formatValue(kpi.value, kpi.format)}
-          </h3>
-          {kpi.sub && <p className="mt-1 truncate text-xs text-gray-400">{kpi.sub}</p>}
-          {kpi.change != null && (
-            <p className={`mt-1 inline-flex items-center gap-1 text-xs font-medium ${kpi.change >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-              {kpi.change >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
-              {kpi.change >= 0 ? '+' : ''}{kpi.change}%
-            </p>
-          )}
+    <div className="space-y-5 animate-in fade-in duration-300">
+      {ungrouped.length > 0 && (
+        <div className={`grid grid-cols-2 gap-3 sm:gap-5 ${gridFor(ungrouped)}`}>
+          {ungrouped.map((kpi) => <KpiCard key={kpi.key} kpi={kpi} />)}
         </div>
+      )}
+      {groups.map((group) => (
+        <section key={group.name}>
+          <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-gray-500">{group.name}</h2>
+          <div className={`grid grid-cols-2 gap-3 sm:gap-5 ${gridFor(group.items)}`}>
+            {group.items.map((kpi) => <KpiCard key={kpi.key} kpi={kpi} />)}
+          </div>
+        </section>
       ))}
     </div>
   );
@@ -402,7 +445,17 @@ function Badge({ value }) {
 }
 
 /** 5. Detailed table — sticky header, searchable, sortable, CSV export. */
-export function DataTable({ title, columns, rows, empty, csvName, truncated, limit, onExportAll }) {
+/**
+ * Mild card tints for the few tables that matter more than the rest, matching
+ * the Summary Report's palette so one figure looks the same wherever it is read.
+ */
+const TABLE_ACCENTS = {
+  violet: { shell: 'border-violet-300 bg-violet-50', title: 'text-violet-900' },
+  emerald: { shell: 'border-emerald-300 bg-emerald-50', title: 'text-emerald-900' },
+  amber: { shell: 'border-amber-300 bg-amber-50', title: 'text-amber-900' },
+};
+
+export function DataTable({ title, columns, rows, empty, csvName, truncated, limit, onExportAll, accent }) {
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState({ key: null, dir: 'desc' });
 
@@ -460,10 +513,10 @@ export function DataTable({ title, columns, rows, empty, csvName, truncated, lim
   };
 
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6 animate-in fade-in duration-300">
+    <div className={`rounded-2xl border p-5 shadow-sm sm:p-6 animate-in fade-in duration-300 ${TABLE_ACCENTS[accent]?.shell || 'border-gray-200 bg-white'}`}>
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-baseline gap-2">
-          <h2 className="text-base font-semibold text-gray-900">{title}</h2>
+          <h2 className={`text-base font-semibold ${TABLE_ACCENTS[accent]?.title || 'text-gray-900'}`}>{title}</h2>
           <span className="text-xs text-gray-400">
             {visible.length} row{visible.length === 1 ? '' : 's'}
             {truncated ? ' shown' : ''}

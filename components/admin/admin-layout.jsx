@@ -49,15 +49,21 @@ function readNavScrollSync() {
 }
 
 // Static, literal Tailwind classes (never templated) so the JIT compiler keeps them.
+/*
+ * One hue per sidebar group, spread around the colour wheel rather than picked
+ * ad hoc — blue/sky/indigo/violet at a 50-tint all read as "pale blue-ish" and
+ * the groups stopped being tellable apart. The two closest hues here (sky and
+ * blue) are deliberately assigned to groups that sit far apart in the list, and
+ * the fill is a 100-tint so the band is visible without shouting.
+ */
 const NAV_TINTS = {
-  blue: { bg: 'bg-blue-50/70', header: 'text-blue-700', activeBg: 'bg-blue-100', activeBorder: 'border-blue-600', hover: 'hover:bg-blue-100/70' },
-  sky: { bg: 'bg-sky-50/70', header: 'text-sky-700', activeBg: 'bg-sky-100', activeBorder: 'border-sky-600', hover: 'hover:bg-sky-100/70' },
-  violet: { bg: 'bg-violet-50/70', header: 'text-violet-700', activeBg: 'bg-violet-100', activeBorder: 'border-violet-600', hover: 'hover:bg-violet-100/70' },
-  emerald: { bg: 'bg-emerald-50/70', header: 'text-emerald-700', activeBg: 'bg-emerald-100', activeBorder: 'border-emerald-600', hover: 'hover:bg-emerald-100/70' },
-  indigo: { bg: 'bg-indigo-50/70', header: 'text-indigo-700', activeBg: 'bg-indigo-100', activeBorder: 'border-indigo-600', hover: 'hover:bg-indigo-100/70' },
-  pink: { bg: 'bg-pink-50/70', header: 'text-pink-700', activeBg: 'bg-pink-100', activeBorder: 'border-pink-600', hover: 'hover:bg-pink-100/70' },
+  amber: { bg: 'bg-amber-100/70', header: 'text-amber-800', activeBg: 'bg-amber-200/80', activeBorder: 'border-amber-600', hover: 'hover:bg-amber-200/60' },
+  sky: { bg: 'bg-sky-100/70', header: 'text-sky-800', activeBg: 'bg-sky-200/80', activeBorder: 'border-sky-600', hover: 'hover:bg-sky-200/60' },
+  purple: { bg: 'bg-purple-100/70', header: 'text-purple-800', activeBg: 'bg-purple-200/80', activeBorder: 'border-purple-600', hover: 'hover:bg-purple-200/60' },
+  emerald: { bg: 'bg-emerald-100/70', header: 'text-emerald-800', activeBg: 'bg-emerald-200/80', activeBorder: 'border-emerald-600', hover: 'hover:bg-emerald-200/60' },
+  rose: { bg: 'bg-rose-100/70', header: 'text-rose-800', activeBg: 'bg-rose-200/80', activeBorder: 'border-rose-600', hover: 'hover:bg-rose-200/60' },
+  blue: { bg: 'bg-blue-100/70', header: 'text-blue-800', activeBg: 'bg-blue-200/80', activeBorder: 'border-blue-600', hover: 'hover:bg-blue-200/60' },
 };
-
 export default function AdminLayout({ children }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -331,7 +337,7 @@ export default function AdminLayout({ children }) {
     { icon: FileText, label: 'Reports', href: '/admin/reports', color: 'text-purple-600' },
     {
       label: 'Menu',
-      tint: 'blue',
+      tint: 'amber',
       items: [
         { icon: Package, label: 'Menu', href: '/admin/products', color: 'text-blue-600' },
         { icon: FolderOpen, label: 'Categories', href: '/admin/categories', color: 'text-purple-600' },
@@ -359,7 +365,7 @@ export default function AdminLayout({ children }) {
     { icon: Receipt, label: 'Supplier Ledger', href: '/admin/accounts-payable', color: 'text-orange-700' },
     {
       label: 'Inventory',
-      tint: 'violet',
+      tint: 'purple',
       items: [
         { icon: Gauge, label: 'Inventory Report', href: '/admin/inventory/dashboard', color: 'text-indigo-700' },
         { icon: Warehouse, label: 'Inventory', href: '/admin/inventory', color: 'text-indigo-600' },
@@ -382,7 +388,7 @@ export default function AdminLayout({ children }) {
     },
     {
       label: 'Accounting',
-      tint: 'indigo',
+      tint: 'rose',
       items: [
         { icon: CalendarClock, label: 'Opening & Closing', href: '/admin/business-days', color: 'text-emerald-700' },
         { icon: Gauge, label: 'Finance Dashboard', href: '/admin/finance-dashboard', color: 'text-gray-900' },
@@ -400,7 +406,7 @@ export default function AdminLayout({ children }) {
     },
     {
       label: 'HRM',
-      tint: 'emerald',
+      tint: 'blue',
       items: [
         { icon: Building2, label: 'Departments', href: '/admin/departments', color: 'text-emerald-700' },
         { icon: BadgeCheck, label: 'Designations', href: '/admin/designations', color: 'text-teal-700' },
@@ -426,7 +432,7 @@ export default function AdminLayout({ children }) {
     { icon: Receipt, label: 'Supplier Ledger', href: '/cashier/accounts-payable', color: 'text-orange-700', requiredPermission: 'cashier.supplier_ledger' },
     {
       label: 'Menu',
-      tint: 'blue',
+      tint: 'amber',
       items: [
         { icon: Package, label: 'Menu Items', href: '/cashier/products', color: 'text-blue-600', requiredPermission: 'cashier.menu_items' },
         { icon: FolderOpen, label: 'Categories', href: '/cashier/categories', color: 'text-purple-600', requiredPermission: 'cashier.categories' },
@@ -448,7 +454,7 @@ export default function AdminLayout({ children }) {
     },
     {
       label: 'Inventory',
-      tint: 'violet',
+      tint: 'purple',
       items: [
         { icon: Gauge, label: 'Inventory Dashboard', href: '/cashier/inventory/dashboard', color: 'text-indigo-700', requiredPermission: 'cashier.inventory_dashboard' },
         { icon: Warehouse, label: 'All Inventory', href: '/cashier/inventory', color: 'text-indigo-600', requiredPermission: 'cashier.inventory' },
@@ -473,7 +479,7 @@ export default function AdminLayout({ children }) {
     },
     {
       label: 'Accounting',
-      tint: 'indigo',
+      tint: 'rose',
       items: [
         { icon: Gauge, label: 'Finance Dashboard', href: '/cashier/finance-dashboard', color: 'text-gray-900', requiredPermission: 'cashier.finance_dashboard' },
         { icon: BookOpen, label: 'Chart of Accounts', href: '/cashier/chart-of-accounts', color: 'text-indigo-600', requiredPermission: 'cashier.chart_of_accounts' },

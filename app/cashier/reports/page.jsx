@@ -1,487 +1,305 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+/**
+ * Cashier sales reports.
+ *
+ * Reads the same server-side engine the admin Reports centre uses, so a
+ * cashier and the owner never see two different numbers for the same shift.
+ *
+ * It used to derive everything in the browser from two unrelated endpoints,
+ * and got several things wrong doing it: tax and service charge summed fields
+ * the payments API does not return (so both tiles were permanently zero), a
+ * bill's discount was counted once per payment row (so splitting a bill
+ * multiplied its discount), sales came from payments while the order count
+ * came from a separate unfiltered list (so the average was a ratio of two
+ * different populations), and peak hours were bucketed with
+ * `new Date(...).getHours()` — the browser's clock, on a UTC timestamp, which
+ * put a 7 PM dinner service in the early afternoon.
+ *
+ * The server answers all of that correctly and in Nepal time, so this page
+ * only presents it.
+ */
+
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
+import { ArrowLeft, TrendingUp, Download, RefreshCw, AlertTriangle } from 'lucide-react';
+import { useAuth } from '@/lib/auth-context';
 import {
-  ArrowLeft, TrendingUp, DollarSign, ShoppingBag, Users,
-  Calendar, CreditCard, PieChart, BarChart3, Download
-} from 'lucide-react';
-import { formatCurrency } from '@/lib/currency';
-import { getNepaliDateString } from '@/lib/time-utils';
+  QuickChips, KpiCards, ChartCard, ChartGrid, BarChart, TrendChart, RankBars,
+  BusinessInsights, DataTable, DataNotes,
+} from '@/components/admin/report-kit';
 
-export default function ReportsPage() {
+const TABS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'sales', label: 'Sales' },
+  { id: 'orders', label: 'Orders' },
+  { id: 'menu', label: 'Menu' },
+  { id: 'tables', label: 'Tables' },
+];
+
+const PERIODS = [
+  { id: 'today', label: 'Today' },
+  { id: 'yesterday', label: 'Yesterday' },
+  { id: 'week', label: 'Last 7 days' },
+  { id: 'month', label: 'This month' },
+];
+
+const TAB_GUIDE = {
+  overview: 'How the shift traded overall.',
+  sales: 'What sold, and how the money came in.',
+  orders: 'How orders moved through the kitchen.',
+  menu: 'Which dishes are carrying the day.',
+  tables: 'How hard each table is working.',
+};
+
+const allZero = (series) => !series?.length || series.every((d) => !d.value);
+
+export default function CashierReportsPage() {
   const router = useRouter();
+  const { apiCall } = useAuth();
+
+  const [tab, setTab] = useState('overview');
+  const [period, setPeriod] = useState('today');
+  const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [reportPeriod, setReportPeriod] = useState('today');
-  
-  // Initialize with today's date
-  const todayStr = getNepaliDateString();
-  const [startDate, setStartDate] = useState(todayStr);
-  const [endDate, setEndDate] = useState(todayStr);
-  
-  const [stats, setStats] = useState({
-    totalSales: 0,
-    totalOrders: 0,
-    averageOrderValue: 0,
-    totalTax: 0,
-    totalServiceCharge: 0,
-    totalDiscounts: 0,
-    paymentBreakdown: {
-      cash: 0,
-      card: 0,
-      qr: 0,
-      credit: 0,
-      split: 0
-    },
-    topItems: [],
-    hourlyBreakdown: []
-  });
+  const [error, setError] = useState(null);
 
-  useEffect(() => {
-    // Set default dates based on period (Nepal calendar day, not UTC)
-    const todayStr = getNepaliDateString();
-    const nepalNow = new Date(`${todayStr}T12:00:00+05:45`);
+  const query = useMemo(() => new URLSearchParams({ tab, period }).toString(), [tab, period]);
 
-    if (reportPeriod === 'today') {
-      setStartDate(todayStr);
-      setEndDate(todayStr);
-    } else if (reportPeriod === 'week') {
-      // Last 7 days including today (today = Friday, then from last Friday to this Friday)
-      const weekAgo = new Date(nepalNow);
-      weekAgo.setDate(weekAgo.getDate() - 6); // -6 to include today = 7 days total
-      setStartDate(getNepaliDateString(weekAgo));
-      setEndDate(todayStr);
-    } else if (reportPeriod === 'month') {
-      // Last 30 days including today (if today is 2 March, from 2 Feb to 2 March)
-      const monthAgo = new Date(nepalNow);
-      monthAgo.setDate(monthAgo.getDate() - 29); // -29 to include today = 30 days total
-      setStartDate(getNepaliDateString(monthAgo));
-      setEndDate(todayStr);
-    }
-  }, [reportPeriod]);
-
-  useEffect(() => {
-    if (startDate && endDate) {
-      fetchReportData();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startDate, endDate]);
-
-  const fetchReportData = async () => {
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     try {
-      setLoading(true);
-      const token = localStorage.getItem('pos_token');
-
-      // Don't fetch if no valid token
-      if (!token || token === 'null' || token === 'undefined') {
-        router.push('/login');
-        return;
-      }
-
-      // Fetch payments
-      const paymentsRes = await fetch(
-        `/api/restaurant/payments?startDate=${startDate}&endDate=${endDate}`,
-        {
-          headers: { Authorization: `Bearer ${token}` }
-        }
-      );
-
-      // Fetch orders
-      const ordersRes = await fetch('/api/restaurant/orders', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-
-      if (paymentsRes.ok && ordersRes.ok) {
-        const paymentsData = await paymentsRes.json();
-        const ordersData = await ordersRes.json();
-
-        const payments = paymentsData.payments || [];
-        const allOrders = ordersData.orders || [];
-
-        // Filter orders by date range
-        const filteredOrders = allOrders.filter(order => {
-          if (!order.completed_at) return false;
-          const orderDate = order.completed_at.split('T')[0];
-          return orderDate >= startDate && orderDate <= endDate;
-        });
-
-        // Calculate stats
-        const totalSales = payments.reduce((sum, p) => sum + (p.amount || 0), 0);
-        const totalOrders = filteredOrders.length;
-        const averageOrderValue = totalOrders > 0 ? totalSales / totalOrders : 0;
-
-        const totalTax = payments.reduce((sum, p) => sum + (p.tax_amount || 0), 0);
-        const totalServiceCharge = payments.reduce((sum, p) => sum + (p.service_charge || 0), 0);
-        const totalDiscounts = payments.reduce((sum, p) => sum + (p.discount_amount || 0), 0);
-
-        // Payment breakdown
-        const paymentBreakdown = {
-          cash: payments.filter(p => p.payment_method === 'cash').reduce((sum, p) => sum + p.amount, 0),
-          card: payments.filter(p => p.payment_method === 'card').reduce((sum, p) => sum + p.amount, 0),
-          online: payments.filter(p => p.payment_method === 'online' || p.payment_method === 'qr').reduce((sum, p) => sum + p.amount, 0),
-          credit: payments.filter(p => p.payment_method === 'credit').reduce((sum, p) => sum + p.amount, 0),
-          split: payments.filter(p => p.payment_method === 'split').reduce((sum, p) => sum + p.amount, 0)
-        };
-
-        // Calculate top items from actual order data
-        const itemSales = {};
-        filteredOrders.forEach(order => {
-          if (order.items && Array.isArray(order.items)) {
-            order.items.forEach(item => {
-              const itemName = item.name || 'Unknown Item';
-              if (!itemSales[itemName]) {
-                itemSales[itemName] = { name: itemName, quantity: 0, revenue: 0 };
-              }
-              itemSales[itemName].quantity += item.quantity || 1;
-              itemSales[itemName].revenue += (item.price || 0) * (item.quantity || 1);
-            });
-          }
-        });
-        
-        const topItems = Object.values(itemSales)
-          .sort((a, b) => b.revenue - a.revenue)
-          .slice(0, 5);
-
-        // Hourly breakdown (simplified)
-        const hourlyBreakdown = Array.from({ length: 24 }, (_, hour) => {
-          const ordersInHour = filteredOrders.filter(order => {
-            if (!order.created_at) return false;
-            const orderHour = new Date(order.created_at).getHours();
-            return orderHour === hour;
-          });
-          const sales = ordersInHour.reduce((sum, o) => sum + (o.total_amount || 0), 0);
-          return { hour, orders: ordersInHour.length, sales };
-        });
-
-        setStats({
-          totalSales,
-          totalOrders,
-          averageOrderValue,
-          totalTax,
-          totalServiceCharge,
-          totalDiscounts,
-          paymentBreakdown,
-          topItems,
-          hourlyBreakdown
-        });
-      }
-
-      setLoading(false);
-    } catch (error) {
-      console.error('Error fetching report data:', error);
+      const res = await apiCall(`/api/admin/reports?${query}`);
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || 'The report could not be built.');
+      setData(body);
+    } catch (err) {
+      setError(err.message);
+      setData(null);
+    } finally {
       setLoading(false);
     }
-  };
+  }, [apiCall, query]);
 
-  const exportReport = () => {
-    const reportData = {
-      period: `${startDate} to ${endDate}`,
-      stats: {
-        totalSales: stats.totalSales,
-        totalOrders: stats.totalOrders,
-        averageOrderValue: stats.averageOrderValue,
-        totalTax: stats.totalTax,
-        totalServiceCharge: stats.totalServiceCharge,
-        totalDiscounts: stats.totalDiscounts
-      },
-      paymentBreakdown: stats.paymentBreakdown,
-      topItems: stats.topItems
-    };
+  useEffect(() => { load(); }, [load]);
 
-    const blob = new Blob([JSON.stringify(reportData, null, 2)], { type: 'application/json' });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `sales-report-${startDate}-to-${endDate}.json`;
-    a.click();
-  };
+  /** Re-fetch with the row caps lifted so a download is never the truncated view. */
+  const fetchFullTable = useCallback(
+    async (tableId) => {
+      const res = await apiCall(`/api/admin/reports?${query}&export=1`);
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || 'The export could not be built.');
+      const all = body.tables || [];
+      return (all.find((t) => t.id === tableId) || all[0])?.rows || [];
+    },
+    [apiCall, query]
+  );
 
-  const getPeakHours = () => {
-    const sorted = [...stats.hourlyBreakdown]
-      .filter(h => h.orders > 0)
-      .sort((a, b) => b.orders - a.orders)
-      .slice(0, 3);
-    return sorted;
-  };
+  const tables = data?.tables || [];
+  const capped = tables.filter((t) => t.truncated);
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-white flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-16 w-16 border-b-4 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-gray-800 text-lg">Generating reports...</p>
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3">
+          <button
+            type="button"
+            onClick={() => router.push('/cashier')}
+            className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700"
+            aria-label="Back to dashboard"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+          <h1 className="flex items-center gap-2 text-lg font-bold text-slate-900">
+            <TrendingUp className="h-5 w-5 text-slate-500" />
+            Reports
+          </h1>
+          <span className="ml-auto text-xs text-slate-500">{data?.range?.label || ''}</span>
+          <button
+            type="button"
+            onClick={load}
+            disabled={loading}
+            className="flex h-10 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
         </div>
-      </div>
+
+        <div className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 pb-2">
+          {PERIODS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setPeriod(p.id)}
+              className={`h-9 shrink-0 rounded-xl px-3 text-sm font-semibold ${
+                period === p.id ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 pb-3">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`h-8 shrink-0 rounded-full border px-3 text-xs font-semibold ${
+                tab === t.id ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-200 bg-white text-slate-600'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl space-y-5 px-4 py-5">
+        {error && (
+          <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+            {error}
+            <button type="button" onClick={load} className="ml-2 font-semibold underline">Try again</button>
+          </div>
+        )}
+
+        {loading && !data && <p className="py-24 text-center text-sm text-slate-500">Building your report…</p>}
+
+        {data && (
+          <div className={`space-y-5 ${loading ? 'opacity-60' : ''}`}>
+            <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm">
+              <p className="text-sm text-slate-700">
+                <span className="font-semibold text-slate-900">{TAB_GUIDE[tab]}</span>{' '}
+                Counting <b className="font-semibold text-slate-900">{data.range?.label || 'the selected dates'}</b>.
+              </p>
+              {capped.length > 0 && (
+                <p className="mt-2 flex items-start gap-1.5 text-xs text-amber-700">
+                  <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {capped.map((t) => t.title || t.id).join(' and ')} {capped.length === 1 ? 'is' : 'are'} showing the
+                    first {capped[0].limit} row(s) only. Use the table’s own download for the complete list.
+                  </span>
+                </p>
+              )}
+            </div>
+
+            <QuickChips chips={data.chips} />
+            <KpiCards kpis={data.kpis} />
+            <CashierCharts tab={tab} data={data} />
+            <BusinessInsights insights={data.insights} />
+
+            {tables.map((t) => (
+              <DataTable
+                key={t.id}
+                title={t.title || 'Details'}
+                columns={t.columns}
+                rows={t.rows}
+                empty={t.empty}
+                accent={t.accent}
+                truncated={t.truncated}
+                limit={t.limit}
+                onExportAll={() => fetchFullTable(t.id)}
+                csvName={`cashier-${tab}-${t.id}`}
+              />
+            ))}
+
+            <DataNotes notes={data.notes} />
+
+            <p className="flex items-center justify-center gap-1.5 pb-4 text-xs text-slate-400">
+              <Download className="h-3.5 w-3.5" />
+              Every table above downloads as CSV from its own header.
+            </p>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
+
+/** The charts each tab carries, mirroring the admin layouts for the same tabs. */
+function CashierCharts({ tab, data }) {
+  const c = data.charts || {};
+
+  if (tab === 'overview') {
+    return (
+      <ChartGrid>
+        <ChartCard title="Revenue Trend" hint="Settled bills per day" isEmpty={allZero(c.revenueTrend)} empty="No revenue was taken during the selected period.">
+          <TrendChart data={c.revenueTrend} color="blue" />
+        </ChartCard>
+        <ChartCard title="Top Selling Items" isEmpty={!c.topItems?.length} empty="No menu items were sold during the selected period.">
+          <RankBars data={c.topItems} color="slate" />
+        </ChartCard>
+      </ChartGrid>
     );
   }
 
-  const peakHours = getPeakHours();
+  if (tab === 'sales') {
+    return (
+      <>
+        <ChartCard title="Revenue Trend" hint="Settled bills per day" isEmpty={allZero(c.revenueTrend)} empty="No revenue was taken during the selected period.">
+          <TrendChart data={c.revenueTrend} color="blue" />
+        </ChartCard>
+        <ChartGrid>
+          <ChartCard title="Sales by Hour" hint="Nepal time" isEmpty={allZero(c.byHour)} empty="No bills were settled at any hour in this range.">
+            <BarChart data={c.byHour} color="violet" />
+          </ChartCard>
+          <ChartCard title="Sales by Payment Method" isEmpty={!c.byPayment?.length} empty="No payments were recorded against bills in this period.">
+            <RankBars data={c.byPayment} color="emerald" />
+          </ChartCard>
+        </ChartGrid>
+        <ChartGrid>
+          <ChartCard title="Sales by Category" isEmpty={!c.byCategory?.length} empty="No categorised items were sold in this period.">
+            <RankBars data={c.byCategory} color="blue" />
+          </ChartCard>
+          <ChartCard title="Sales by Waiter" isEmpty={!c.byWaiter?.length} empty="No orders in this period were assigned to a waiter.">
+            <RankBars data={c.byWaiter} color="slate" />
+          </ChartCard>
+        </ChartGrid>
+      </>
+    );
+  }
 
-  return (
-    <div className="min-h-screen bg-white p-8">
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-8">
-          <button
-            onClick={() => router.push('/cashier')}
-            className="flex items-center space-x-2 text-gray-800 hover:text-gray-900 transition-colors"
-          >
-            <ArrowLeft className="w-5 h-5" />
-            <span className="font-semibold">Back to Dashboard</span>
-          </button>
-          <h1 className="text-3xl font-bold text-gray-800 flex items-center">
-            <TrendingUp className="w-8 h-8 mr-3 text-blue-600" />
-            Sales Reports & Analytics
-          </h1>
-          <button
-            onClick={exportReport}
-            className="flex items-center space-x-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-all font-semibold"
-          >
-            <Download className="w-5 h-5" />
-            <span>Export</span>
-          </button>
-        </div>
+  if (tab === 'orders') {
+    return (
+      <ChartGrid>
+        <ChartCard title="Orders per Hour" hint="Nepal time" isEmpty={allZero(c.perHour)} empty="No orders were placed in the selected period.">
+          <BarChart data={c.perHour} color="violet" format="number" />
+        </ChartCard>
+        <ChartCard title="Order Types" isEmpty={!c.orderTypes?.length} empty="No orders were placed in the selected period.">
+          <RankBars data={c.orderTypes} color="amber" format="number" />
+        </ChartCard>
+      </ChartGrid>
+    );
+  }
 
-        {/* Period Selector */}
-        <div className="bg-white rounded-xl shadow-lg p-6 mb-8">
-          <div className="flex items-center space-x-4 mb-4">
-            <button
-              onClick={() => setReportPeriod('today')}
-              className={`px-6 py-2 rounded-lg font-semibold transition-all ${
-                reportPeriod === 'today'
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-              }`}
-            >
-              Today
-            </button>
-            <button
-              onClick={() => setReportPeriod('week')}
-              className={`px-6 py-2 rounded-lg font-semibold transition-all ${
-                reportPeriod === 'week'
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-              }`}
-            >
-              Last 7 Days
-            </button>
-            <button
-              onClick={() => setReportPeriod('month')}
-              className={`px-6 py-2 rounded-lg font-semibold transition-all ${
-                reportPeriod === 'month'
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-              }`}
-            >
-              Last 30 Days
-            </button>
-            <button
-              onClick={() => setReportPeriod('custom')}
-              className={`px-6 py-2 rounded-lg font-semibold transition-all ${
-                reportPeriod === 'custom'
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-              }`}
-            >
-              Custom Range
-            </button>
-          </div>
+  if (tab === 'menu') {
+    return (
+      <>
+        <ChartCard title="Top Selling Items" hint="By revenue" isEmpty={!c.topItems?.length} empty="No menu items were sold during the selected period.">
+          <RankBars data={c.topItems} color="slate" />
+        </ChartCard>
+        <ChartCard title="Menu Category Performance" isEmpty={!c.categoryPerformance?.length} empty="No categorised items were sold in this period.">
+          <RankBars data={c.categoryPerformance} color="blue" />
+        </ChartCard>
+      </>
+    );
+  }
 
-          {reportPeriod === 'custom' && (
-            <div className="grid grid-cols-2 gap-4 mt-4">
-              <div>
-                <label className="block text-sm font-semibold text-gray-900 mb-2">Start Date</label>
-                <input
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="w-full px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-blue-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-semibold text-gray-900 mb-2">End Date</label>
-                <input
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="w-full px-4 py-2 border-2 border-gray-200 rounded-lg focus:border-blue-500 focus:outline-none"
-                />
-              </div>
-            </div>
-          )}
+  if (tab === 'tables') {
+    return (
+      <ChartGrid>
+        <ChartCard title="Table Usage" hint="Settled orders per table" isEmpty={allZero(c.usage)} empty="No table took a settled order in this period.">
+          <BarChart data={c.usage} color="blue" format="number" />
+        </ChartCard>
+        <ChartCard title="Peak Occupancy" hint="Orders opened per hour, Nepal time" isEmpty={allZero(c.peakOccupancy)} empty="No orders were opened in this period.">
+          <BarChart data={c.peakOccupancy} color="violet" format="number" />
+        </ChartCard>
+      </ChartGrid>
+    );
+  }
 
-          <div className="mt-4 text-center text-gray-800 font-semibold">
-            Report Period: {new Date(`${startDate}T12:00:00+05:45`).toLocaleDateString('en-GB', { timeZone: 'Asia/Kathmandu' })} - {new Date(`${endDate}T12:00:00+05:45`).toLocaleDateString('en-GB', { timeZone: 'Asia/Kathmandu' })}
-          </div>
-        </div>
-
-        {/* Main Stats */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-          <div className="bg-white border-2 border-gray-200 rounded-xl p-6">
-            <div className="flex items-center justify-between mb-3">
-              <DollarSign className="w-10 h-10 text-green-600" />
-            </div>
-            <p className="text-gray-600 text-sm font-medium mb-1">Total Sales</p>
-            <p className="text-3xl font-bold text-gray-900">{formatCurrency(stats.totalSales)}</p>
-          </div>
-
-          <div className="bg-white border-2 border-gray-200 rounded-xl p-6">
-            <div className="flex items-center justify-between mb-3">
-              <ShoppingBag className="w-10 h-10 text-blue-600" />
-            </div>
-            <p className="text-gray-600 text-sm font-medium mb-1">Total Orders</p>
-            <p className="text-3xl font-bold text-gray-900">{stats.totalOrders}</p>
-          </div>
-
-          <div className="bg-white border-2 border-gray-200 rounded-xl p-6">
-            <div className="flex items-center justify-between mb-3">
-              <TrendingUp className="w-10 h-10 text-blue-600" />
-            </div>
-            <p className="text-gray-600 text-sm font-medium mb-1">Avg Order Value</p>
-            <p className="text-3xl font-bold text-gray-900">{formatCurrency(stats.averageOrderValue)}</p>
-          </div>
-
-          <div className="bg-white border-2 border-gray-200 rounded-xl p-6">
-            <div className="flex items-center justify-between mb-3">
-              <Users className="w-10 h-10 text-red-600" />
-            </div>
-            <p className="text-gray-600 text-sm font-medium mb-1">Total Discounts</p>
-            <p className="text-3xl font-bold text-gray-900">{formatCurrency(stats.totalDiscounts)}</p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
-          {/* Payment Breakdown */}
-          <div className="bg-white rounded-xl shadow-lg p-6">
-            <h2 className="text-xl font-bold text-gray-800 mb-6 flex items-center">
-              <PieChart className="w-6 h-6 mr-2 text-blue-600" />
-              Payment Method Breakdown
-            </h2>
-            <div className="space-y-4">
-              {Object.entries(stats.paymentBreakdown).map(([method, amount]) => {
-                const percentage = stats.totalSales > 0 ? (amount / stats.totalSales * 100) : 0;
-                const colors = {
-                  cash: 'bg-green-500',
-                  card: 'bg-blue-500',
-                  online: 'bg-purple-500',
-                  credit: 'bg-orange-500',
-                  split: 'bg-pink-500'
-                };
-                const labels = {
-                  cash: 'Cash',
-                  card: 'Card',
-                  online: 'Online Payment',
-                  credit: 'Credit',
-                  split: 'Split'
-                };
-                return (
-                  <div key={method}>
-                    <div className="flex justify-between mb-2">
-                      <span className="text-gray-700 font-semibold">{labels[method]}</span>
-                      <span className="font-bold text-gray-900">{formatCurrency(amount)}</span>
-                    </div>
-                    <div className="w-full bg-gray-200 rounded-full h-3">
-                      <div
-                        className={`${colors[method]} h-3 rounded-full transition-all`}
-                        style={{ width: `${percentage}%` }}
-                      ></div>
-                    </div>
-                    <div className="text-right text-sm text-gray-700 mt-1">{percentage.toFixed(1)}%</div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Financial Breakdown */}
-          <div className="bg-white rounded-xl shadow-lg p-6">
-            <h2 className="text-xl font-bold text-gray-800 mb-6 flex items-center">
-              <BarChart3 className="w-6 h-6 mr-2 text-blue-600" />
-              Financial Breakdown
-            </h2>
-            <div className="space-y-4">
-              <div className="flex justify-between py-3 border-b border-gray-200">
-                <span className="text-gray-800">Gross Sales:</span>
-                <span className="font-bold text-gray-900 text-lg">{formatCurrency(stats.totalSales - stats.totalTax - stats.totalServiceCharge)}</span>
-              </div>
-              <div className="flex justify-between py-3 border-b border-gray-200">
-                <span className="text-gray-800">Tax Collected (13%):</span>
-                <span className="font-semibold text-blue-600">{formatCurrency(stats.totalTax)}</span>
-              </div>
-              <div className="flex justify-between py-3 border-b border-gray-200">
-                <span className="text-gray-800">Service Charge (10%):</span>
-                <span className="font-semibold text-green-600">{formatCurrency(stats.totalServiceCharge)}</span>
-              </div>
-              <div className="flex justify-between py-3 border-b border-gray-200">
-                <span className="text-gray-800">Discounts Given:</span>
-                <span className="font-semibold text-red-600">- {formatCurrency(stats.totalDiscounts)}</span>
-              </div>
-              <div className="flex justify-between py-4 bg-blue-50 px-4 rounded-lg">
-                <span className="text-gray-800 font-bold text-lg">Net Revenue:</span>
-                <span className="font-bold text-gray-900 text-2xl">{formatCurrency(stats.totalSales - stats.totalDiscounts)}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          {/* Top Selling Items */}
-          <div className="bg-white rounded-xl shadow-lg p-6">
-            <h2 className="text-xl font-bold text-gray-800 mb-6">Top Selling Items</h2>
-            <div className="space-y-3">
-              {stats.topItems.map((item, index) => (
-                <div key={index} className="flex items-center justify-between p-4 bg-gray-50 rounded-lg border border-gray-200">
-                  <div className="flex items-center space-x-4">
-                    <div className="w-10 h-10 bg-blue-600 rounded-full flex items-center justify-center text-white font-bold">
-                      {index + 1}
-                    </div>
-                    <div>
-                      <p className="font-bold text-gray-900">{item.name}</p>
-                      <p className="text-sm text-gray-800">{item.quantity} orders</p>
-                    </div>
-                  </div>
-                  <span className="font-bold text-gray-900 text-lg">{formatCurrency(item.revenue)}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Peak Hours */}
-          <div className="bg-white rounded-xl shadow-lg p-6">
-            <h2 className="text-xl font-bold text-gray-800 mb-6">Peak Hours</h2>
-            <div className="space-y-4">
-              {peakHours.map((hour, index) => (
-                <div key={index} className="p-4 bg-gray-50 rounded-lg border border-gray-200">
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="text-lg font-bold text-gray-900">
-                      {hour.hour}:00 - {hour.hour + 1}:00
-                    </span>
-                    <span className="px-3 py-1 bg-blue-600 text-white rounded-full text-sm font-semibold">
-                      #{index + 1} Peak
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-4 mt-3">
-                    <div>
-                      <p className="text-sm text-gray-800">Orders</p>
-                      <p className="text-2xl font-bold text-gray-900">{hour.orders}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-gray-800">Sales</p>
-                      <p className="text-2xl font-bold text-gray-900">{formatCurrency(hour.sales)}</p>
-                    </div>
-                  </div>
-                </div>
-              ))}
-              {peakHours.length === 0 && (
-                <div className="text-center py-8 text-gray-800">
-                  <Calendar className="w-12 h-12 mx-auto mb-3 opacity-50" />
-                  <p>No orders in this period</p>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+  return null;
 }

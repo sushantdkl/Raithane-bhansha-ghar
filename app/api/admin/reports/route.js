@@ -2,19 +2,21 @@ import { NextResponse } from 'next/server';
 import Database from '@/lib/db/index';
 import { resolvePeriodRange } from '@/lib/report-dates.js';
 import { requireAuth, handleRouteError } from '@/lib/api-guard.js';
-import { ensureColumn } from '@/lib/db/schema-helpers.js';
-import { DEFAULT_FOOD_GROUP } from '@/lib/food-groups.js';
-import { buildReport, getFilterOptions, REPORT_TABS } from '@/lib/reports.js';
-import { ensureBusinessDaySchema } from '@/lib/business-days.js';
+import { buildReport, CASHIER_REPORT_TABS, ensureReportSchema, getFilterOptions, REPORT_TABS } from '@/lib/reports.js';
 
 export async function GET(request) {
   try {
-    const auth = await requireAuth(request, { roles: ['admin'] });
+    const auth = await requireAuth(request, {
+      rolesOrPermissions: { roles: ['admin'], permissions: ['cashier.reports'] },
+    });
     if (auth.error) return auth.error;
+
+    const isAdmin = auth.user?.role === 'admin';
+    const allowedTabs = isAdmin ? REPORT_TABS : CASHIER_REPORT_TABS;
 
     const { searchParams } = new URL(request.url);
     const requested = (searchParams.get('tab') || 'overview').toLowerCase();
-    const tab = REPORT_TABS.includes(requested) ? requested : 'overview';
+    const tab = allowedTabs.includes(requested) ? requested : allowedTabs[0];
 
     const range = resolvePeriodRange(
       searchParams.get('period') || 'week',
@@ -37,7 +39,9 @@ export async function GET(request) {
     };
 
     const db = Database.getInstance();
-    await ensureBusinessDaySchema(db);
+    // Tables and columns the report queries expect but older databases may not
+    // have. Kept in lib/reports.js beside the queries themselves.
+    await ensureReportSchema(db);
     if (filters.businessDayId) {
       const day = await db.get('SELECT id,business_date,status,opened_at,closed_at FROM business_days WHERE id=?', [filters.businessDayId]);
       if (!day) return NextResponse.json({ error: 'Business day not found.' }, { status: 404 });
@@ -47,27 +51,12 @@ export async function GET(request) {
       range.label = `Business Day · ${range.start}${day.status === 'open' ? ' · Open' : ''}`;
       range.businessDayId = day.id;
     }
-    // The master-category column is created on demand so older databases keep working.
-    await ensureColumn(db, 'menu_categories', 'food_group', `TEXT DEFAULT '${DEFAULT_FOOD_GROUP}'`);
-    await ensureColumn(db, 'orders', 'party_label', 'TEXT').catch(() => {});
-    await ensureColumn(db, 'orders', 'cancel_reason', 'TEXT').catch(() => {});
-    await ensureColumn(db, 'orders', 'cancelled_at', db.driver === 'postgres' ? 'TIMESTAMP' : 'DATETIME').catch(() => {});
-    await ensureColumn(db, 'bills', 'void_reason', 'TEXT').catch(() => {});
-    await ensureColumn(db, 'bills', 'voided_at', db.driver === 'postgres' ? 'TIMESTAMP' : 'DATETIME').catch(() => {});
-    await ensureColumn(db, 'kots', 'void_reason', 'TEXT').catch(() => {});
-    await ensureColumn(db, 'kots', 'voided_at', db.driver === 'postgres' ? 'TIMESTAMP' : 'DATETIME').catch(() => {});
-    await ensureColumn(db, 'kots', 'cancel_reason', 'TEXT').catch(() => {});
-    await ensureColumn(db, 'kots', 'cancelled_at', db.driver === 'postgres' ? 'TIMESTAMP' : 'DATETIME').catch(() => {});
-    await ensureColumn(db, 'kots', 'cancelled_by', 'INTEGER').catch(() => {});
-    await ensureColumn(db, 'kots', 'previous_status', 'TEXT').catch(() => {});
-    await ensureColumn(db, 'expenses', 'payment_method', "TEXT DEFAULT 'cash'").catch(() => {});
-    await ensureColumn(db, 'expenses', 'logged_by', 'INTEGER').catch(() => {});
     const [data, options] = await Promise.all([
       buildReport(db, tab, range, filters),
       searchParams.get('withOptions') === '1' ? getFilterOptions(db) : Promise.resolve(null),
     ]);
 
-    return NextResponse.json({ tab, range, filters, ...data, ...(options ? { options } : {}) });
+    return NextResponse.json({ tab, range, filters, allowedTabs, ...data, ...(options ? { options } : {}) });
   } catch (error) {
     return handleRouteError(error, 'Failed to build the report.');
   }

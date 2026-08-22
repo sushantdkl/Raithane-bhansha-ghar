@@ -452,12 +452,13 @@ export default function AccountsReceivablePage() {
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 max-h-[94dvh] overflow-y-auto">
             <h3 className="mb-1 text-lg font-bold text-gray-900">
-              {actionFor.mode === 'writeoff' ? 'Give discount' : 'Receive payment'}
+              Settle credit
               {actionFor.scope === 'bill' ? ` — ${actionFor.target.bill_number}` : ` — ${selected?.name}`}
             </h3>
-            <p className="mb-4 text-sm text-gray-500">
+            <p className="mb-3 text-sm text-gray-500">
               Outstanding {money(actionFor.scope === 'bill' ? actionFor.target.outstanding_amount : outstandingTotal)}
             </p>
+            <LedgerModeToggle mode={actionFor.mode} onChange={(mode) => setActionFor((current) => ({ ...current, mode }))} />
             <div className="space-y-3">
               <Field label={actionFor.mode === 'writeoff' ? 'Discount amount' : 'Amount'}>
                 <input type="number" min="0" step="any" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} className={INPUT} />
@@ -542,6 +543,32 @@ function Panel({ title, children }) {
     </section>
   );
 }
+/**
+ * Taking money and forgiving it are the two ways a credit balance goes down,
+ * so they live in one dialog: the cashier opens "Receive payment" and can
+ * switch to a discount without backing out and hunting for another button.
+ */
+function LedgerModeToggle({ mode, onChange }) {
+  return (
+    <div className="mb-4">
+      <div className="grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1">
+        {[['pay', 'Receive payment'], ['writeoff', 'Give discount']].map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => onChange(value)}
+            aria-pressed={mode === value}
+            className={`h-9 rounded-md text-sm font-semibold transition-colors ${mode === value ? (value === 'writeoff' ? 'bg-amber-600 text-white' : 'bg-gray-900 text-white') : 'text-gray-600 hover:text-gray-900'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {mode === 'writeoff' && <p className="mt-2 text-xs text-amber-700">A discount here forgives outstanding credit — it never records money received.</p>}
+    </div>
+  );
+}
+
 function Field({ label, children }) {
   return <label className="block"><span className="mb-1 block text-sm font-medium text-gray-700">{label}</span>{children}</label>;
 }

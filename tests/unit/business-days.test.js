@@ -21,6 +21,7 @@ import {
   closeBusinessDay,
   businessDayContext,
   businessDaySummary,
+  businessDayDetail,
   currentBusinessDayId,
   isStaleBusinessDay,
   isStaleAcknowledged,
@@ -113,11 +114,18 @@ test('expected cash calculation includes opening cash plus cash-account journal 
   assert.equal(summary.cash.expected_cash, 7000); // 5000 opening + 2000 cash sale
 });
 
+test('rejects a counted total that does not match its denomination breakdown', async () => {
+  const error = await catchError(closeBusinessDay(db, { counted_cash: 7000, cash_count: { 1000: 6 } }, admin, { force: false }));
+  assert.equal(error?.status, 422);
+  assert.match(error?.message || '', /denomination total/i);
+});
+
 test('matched cash close requires no closing note', async () => {
-  const result = await closeBusinessDay(db, { counted_cash: 7000 }, admin, { force: false });
+  const result = await closeBusinessDay(db, { counted_cash: 7000, cash_count: { 1000: 7 } }, admin, { force: false });
   assert.equal(Number(result.business_day.cash_difference), 0);
   assert.equal(result.business_day.closing_note, null);
   assert.equal(result.store_session.status, 'closed');
+  assert.deepEqual(result.reconciliation.cash_count, { 1000: 7 });
 });
 
 test('closing snapshot is persisted on both business_days and business_day_sessions', async () => {
@@ -129,6 +137,9 @@ test('closing snapshot is persisted on both business_days and business_day_sessi
     [day1Id]
   );
   assert.ok(session.closing_snapshot);
+  assert.deepEqual(JSON.parse(session.closing_snapshot).reconciliation.cash_count, { 1000: 7 });
+  const detail = await businessDayDetail(db, day1Id);
+  assert.deepEqual(detail.summary.reconciliation.cash_count, { 1000: 7 });
 });
 
 test('audit records are written for opening and closing', async () => {

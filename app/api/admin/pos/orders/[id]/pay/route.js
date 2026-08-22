@@ -15,7 +15,7 @@ import { getOrderWorkspace, logPosEvent, ensureKotProSchema } from '@/lib/kot-se
 import { refundBillAdmin, recordAudit } from '@/lib/bills-admin.js';
 import { diffReopenItems, parseJsonField } from '@/lib/reopen-diff.js';
 import { nextDocumentNumber } from '@/lib/document-numbers.js';
-import { currentBusinessDayId } from '@/lib/business-days.js';
+import { currentBusinessDayId, carryIntoCurrentBusinessDay } from '@/lib/business-days.js';
 import { ensurePermissionCache, isPermissionAllowedSync } from '@/lib/permissions.js';
 import { ensureOrderColumns } from '@/lib/online-orders.js';
 import { ensureDeliverySchema } from '@/lib/delivery.js';
@@ -151,7 +151,14 @@ export async function POST(request, context) {
       if (!order) throw Object.assign(new Error('Order not found.'), { status: 404 });
       const businessDayId = await currentBusinessDayId(tx, { required: true, allowStale: true });
       if (Number(order.business_day_id || 0) !== Number(businessDayId)) {
-        throw Object.assign(new Error('This order does not belong to the current business day.'), { status: 409 });
+        // A table left running across a day close still has to be payable: the
+        // order moves into the open day (keeping carried_from_business_day_id)
+        // so the sale books where the money is actually taken.
+        if (['completed', 'cancelled'].includes(String(order.status || '').toLowerCase())) {
+          throw Object.assign(new Error('This order does not belong to the current business day.'), { status: 409 });
+        }
+        await carryIntoCurrentBusinessDay(tx, 'orders', orderId, businessDayId);
+        order.business_day_id = businessDayId;
       }
 
       const paid = await tx.get("SELECT id, bill_number FROM bills WHERE order_id = ? AND status = 'paid'", [orderId]);

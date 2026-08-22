@@ -102,6 +102,12 @@ export async function DELETE(request, context) {
       );
     }
 
+    // Release the inventory link first — the column has no FK, so it would
+    // otherwise point at a deleted menu item forever.
+    await db.run(
+      'UPDATE inventory_items SET menu_item_id = NULL, pos_stock_visible = 0 WHERE menu_item_id = ?',
+      [id]
+    ).catch(() => {});
     await db.run('DELETE FROM menu_items WHERE id = ?', [id]);
 
     return NextResponse.json({

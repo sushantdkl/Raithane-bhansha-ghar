@@ -8,7 +8,7 @@ import { completeReservationForOrder } from '@/lib/leads.js';
 import { handleRouteError } from '@/lib/api-guard.js';
 import { logger } from '@/lib/logger.js';
 import { ensureAccountingSchema, postSaleJournal } from '@/lib/accounting.js';
-import { currentBusinessDayId } from '@/lib/business-days.js';
+import { currentBusinessDayId, carryIntoCurrentBusinessDay } from '@/lib/business-days.js';
 
 const orderRepo = new OrderRepository();
 const authService = new AuthService();
@@ -96,9 +96,14 @@ export async function POST(request, { params }) {
       }
       const businessDayId = await currentBusinessDayId(tx, { required: true, allowStale: true });
       if (Number(order.business_day_id || 0) !== Number(businessDayId)) {
-        const err = new Error('This order does not belong to the current business day.');
-        err.status = 409;
-        throw err;
+        // Still-open work carries into the day it is actually settled in.
+        if (['completed', 'cancelled'].includes(String(order.status || '').toLowerCase())) {
+          const err = new Error('This order does not belong to the current business day.');
+          err.status = 409;
+          throw err;
+        }
+        await carryIntoCurrentBusinessDay(tx, 'orders', order.id, businessDayId);
+        order.business_day_id = businessDayId;
       }
 
       // Enrich with table number if missing

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import Database from '@/lib/db/index';
-import { deductStockForItems, autoLinkBeverageStock } from '@/lib/stock.js';
+import { deductStockForItems } from '@/lib/stock.js';
 import { resolveCustomerForSale } from '@/lib/customers.js';
 import { calculateBillTotals, parseSettingsRates } from '@/lib/billing-totals.js';
 import { requireAuth } from '@/lib/api-guard.js';
@@ -80,7 +80,6 @@ export async function POST(request) {
 
     const db = Database.getInstance();
     await ensureOrderColumns(db);
-    await autoLinkBeverageStock(db);
     await ensureAccountingSchema(db);
     await ensureSplitPaymentSchema(db);
 

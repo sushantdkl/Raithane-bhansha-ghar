@@ -4,9 +4,11 @@ import React from 'react';
 import Link from 'next/link';
 import { AlertTriangle, Banknote, ChevronDown, ChevronUp, CircleCheck, CreditCard, ReceiptText, Utensils } from 'lucide-react';
 import { financialToneClass } from '@/lib/financial-tone';
+import CashDenominationTable from '@/components/business-days/cash-denomination-table';
 
 const amount = (value) => `Rs ${Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const count = (value) => Number(value || 0).toLocaleString('en-IN');
+const CASH_DENOMINATIONS = [1000, 500, 100, 50, 20, 10, 5, 1];
 
 function Metric({ label, value, money = true, tone }) {
   return <div className="min-w-0 border-l-2 border-gray-200 pl-3"><p className="text-xs font-medium text-gray-500">{label}</p><p className={`mt-1 truncate text-base font-semibold tabular-nums ${money ? financialToneClass({ label, value, tone }) : 'text-gray-950'}`}>{money ? amount(value) : count(value)}</p></div>;
@@ -19,7 +21,7 @@ function Section({ icon: Icon, title, children }) {
   </section>;
 }
 
-export default function ClosingSummary({ summary, countedCash = '', onCountedCashChange, interactive = false }) {
+export default function ClosingSummary({ summary, countedCash = '', cashCount = {}, onCashCountChange, interactive = false }) {
   const [showCash, setShowCash] = React.useState(false);
   const expected = Number(summary?.cash?.expected_cash || 0);
   const hasCount = countedCash !== '' && countedCash != null;
@@ -28,6 +30,7 @@ export default function ClosingSummary({ summary, countedCash = '', onCountedCas
   const sales = summary?.sales || {};
   const collections = summary?.collections || {};
   const breakdown = summary?.cash?.breakdown || {};
+  const savedCashCount = summary?.reconciliation?.cash_count || null;
 
   return <div className="space-y-0">
     <Section icon={ReceiptText} title="Sales summary">
@@ -54,27 +57,23 @@ export default function ClosingSummary({ summary, countedCash = '', onCountedCas
       </div>
     </Section>
 
-    <section className="border-y-2 border-gray-950 bg-gray-950 px-4 py-6 text-white sm:px-6 lg:px-8">
-      <div className="mb-5 flex items-center gap-2"><Banknote className="h-5 w-5" /><h2 className="text-base font-semibold">Cash reconciliation</h2></div>
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="border border-white/20 bg-white/5 p-5">
-          <p className="text-xs font-semibold uppercase text-gray-400">Expected Cash</p>
-          <p className="mt-2 text-3xl font-bold tabular-nums sm:text-4xl">{amount(expected)}</p>
-          <button type="button" onClick={() => setShowCash((value) => !value)} className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-gray-300 hover:text-white">
-            {showCash ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />} Cash calculation
+    <section className="border-y-2 border-gray-950 bg-gray-950 px-3 py-4 text-white sm:px-5 lg:px-6">
+      <div className="mb-3 flex items-center gap-2"><Banknote className="h-4 w-4" /><h2 className="text-sm font-semibold">Cash reconciliation</h2></div>
+      <div className="grid items-stretch gap-3 lg:grid-cols-2">
+        <div className="min-w-0 border border-white/20 bg-white/5 p-4">
+          <p className="text-[11px] font-semibold uppercase text-gray-400">Expected Cash</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums">{amount(expected)}</p>
+          <button type="button" onClick={() => setShowCash((value) => !value)} className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-gray-300 hover:text-white">
+            {showCash ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />} Cash calculation
           </button>
         </div>
-        <div className="border border-white/20 bg-white p-5 text-gray-950">
-          <label className="block text-xs font-semibold uppercase text-gray-500">Counted Cash</label>
-          {interactive ? <div className="mt-2 flex items-center border-b-2 border-gray-950 pb-1"><span className="mr-2 text-xl font-semibold">Rs</span><input aria-label="Counted cash" type="number" min="0" step="0.01" inputMode="decimal" value={countedCash} onChange={(event) => onCountedCashChange(event.target.value)} className="min-w-0 flex-1 bg-transparent text-3xl font-bold tabular-nums outline-none sm:text-4xl" placeholder="0.00" /></div>
-            : <p className="mt-2 text-3xl font-bold tabular-nums sm:text-4xl">{amount(summary?.reconciliation?.counted_cash ?? summary?.business_day?.counted_cash)}</p>}
-          <div className={`mt-4 border-l-4 pl-3 ${state === 'SHORT' ? 'border-rose-600 text-rose-700' : state === 'OVER' ? 'border-amber-500 text-amber-700' : state === 'MATCHED' ? 'border-emerald-600 text-emerald-700' : 'border-gray-300 text-gray-500'}`}>
-            <p className="text-xs font-bold uppercase">{state || 'Difference'}</p>
-            <p className="text-xl font-bold tabular-nums">{difference == null ? 'Enter counted cash' : amount(Math.abs(difference))}</p>
-          </div>
+        <div className="min-w-0 border border-white/20 bg-white p-4 text-gray-950">
+          {interactive
+            ? <CashCounter cashCount={cashCount} countedCash={countedCash} difference={difference} state={state} onChange={onCashCountChange} />
+            : <SavedCashCount countedCash={summary?.reconciliation?.counted_cash ?? summary?.business_day?.counted_cash} cashCount={savedCashCount} difference={difference} state={state} />}
         </div>
       </div>
-      {showCash && <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-white/20 pt-4 text-sm sm:grid-cols-3 lg:grid-cols-5">
+      {showCash && <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-2.5 border-t border-white/20 pt-3 text-xs sm:grid-cols-3 lg:grid-cols-5">
         <CashLine label="Opening Cash" value={breakdown.opening_cash} />
         <CashLine label="Cash Collections" value={breakdown.cash_collections} sign="+" />
         <CashLine label="Credit Collections" value={breakdown.credit_collections} sign="+" />
@@ -112,4 +111,54 @@ export default function ClosingSummary({ summary, countedCash = '', onCountedCas
 function CashLine({ label, value, sign = '' }) {
   const tone = sign === '+' ? 'text-emerald-400' : sign === '-' ? 'text-rose-400' : 'text-white';
   return <div><p className="text-xs text-gray-400">{label}</p><p className={`mt-0.5 font-semibold tabular-nums ${tone}`}>{sign} {amount(value)}</p></div>;
+}
+
+function CashCounter({ cashCount, countedCash, difference, state, onChange }) {
+  const updateCount = (denomination, nextValue) => {
+    if (!/^\d*$/.test(nextValue)) return;
+    const next = { ...cashCount };
+    if (nextValue === '') delete next[String(denomination)];
+    else next[String(denomination)] = nextValue.slice(0, 6);
+    onChange(next);
+  };
+
+  return <div>
+    <div className="flex flex-wrap items-end justify-between gap-2 border-b-2 border-gray-950 pb-2">
+      <div><p className="text-[11px] font-semibold uppercase text-gray-500">Counted Cash</p><p className="mt-1 text-2xl font-bold tabular-nums">{countedCash === '' ? 'Rs 0.00' : amount(countedCash)}</p></div>
+      <button type="button" onClick={() => onChange({})} disabled={!Object.keys(cashCount).length} className="min-h-9 px-2 text-xs font-semibold text-gray-600 underline decoration-gray-300 underline-offset-4 hover:text-gray-950 disabled:cursor-not-allowed disabled:opacity-40">Clear count</button>
+    </div>
+    <p className="mt-2 text-xs text-gray-600">Enter the number of notes or coins in each denomination. The total is calculated automatically.</p>
+    <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
+      {CASH_DENOMINATIONS.map((denomination) => {
+        const quantity = cashCount[String(denomination)] ?? '';
+        const lineTotal = denomination * Number(quantity || 0);
+        return <label key={denomination} className="grid min-w-0 grid-cols-[auto_minmax(2.5rem,1fr)_auto] items-center gap-1.5 border border-gray-200 bg-gray-50 px-2 py-1.5">
+          <span className="whitespace-nowrap text-xs font-semibold">Rs {denomination.toLocaleString('en-IN')} ×</span>
+          <input aria-label={`Number of Rs ${denomination.toLocaleString('en-IN')} notes or coins`} type="text" inputMode="numeric" pattern="[0-9]*" maxLength={6} autoComplete="off" value={quantity} onChange={(event) => updateCount(denomination, event.target.value)} placeholder="0" className="h-9 min-w-0 border-b border-gray-300 bg-white px-1 text-center text-sm font-semibold tabular-nums text-gray-950 outline-none focus:border-gray-950" />
+          <span className="min-w-[4.5rem] text-right text-xs font-medium tabular-nums text-gray-600">= {amount(lineTotal)}</span>
+        </label>;
+      })}
+    </div>
+    <DifferenceSummary difference={difference} state={state} />
+  </div>;
+}
+
+function SavedCashCount({ countedCash, cashCount, difference, state }) {
+  return <div>
+    <p className="text-[11px] font-semibold uppercase text-gray-500">Counted Cash</p>
+    <p className="mt-1 text-2xl font-bold tabular-nums">{amount(countedCash)}</p>
+    {cashCount && <CashDenominationTable cashCount={cashCount} total={countedCash} title={null} className="mt-3" />}
+    <DifferenceSummary difference={difference} state={state} />
+  </div>;
+}
+
+function DifferenceSummary({ difference, state }) {
+  const tone = state === 'SHORT' ? 'border-rose-600 text-rose-700'
+    : state === 'OVER' ? 'border-amber-500 text-amber-700'
+      : state === 'MATCHED' ? 'border-emerald-600 text-emerald-700'
+        : 'border-gray-300 text-gray-500';
+  return <div className={`mt-3 border-t-2 pt-2 ${tone}`} role="status" aria-live="polite">
+    <p className="text-[11px] font-bold uppercase">{state || 'Difference'}</p>
+    <p className="mt-0.5 text-base font-bold tabular-nums">{difference == null ? 'Enter counted cash' : state === 'MATCHED' ? amount(0) : `${state === 'SHORT' ? '-' : '+'} ${amount(Math.abs(difference))}`}</p>
+  </div>;
 }
